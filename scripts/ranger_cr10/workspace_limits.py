@@ -275,6 +275,110 @@ KEYBOARD_PROFILES = {
 DEFAULT_KEYBOARD_PROFILE = "4.10"
 
 
+# ---------------------------------------------------------------------------------------
+# Stage 4.14: vertical extension to TCP +0.80 m
+# ---------------------------------------------------------------------------------------
+# `TARGET_BOX_410` stops at pos_z +0.40. `scripts/ranger_cr10/check_high_reach_080.py`
+# measured (2026-11-23) that a continuous IK path from the default posture reaches
+# pos_z +0.89 with the default X/Y and tool attitude, so +0.80 is inside the kinematic
+# range. What binds is not reach but the arm's own fold and the attitude:
+#
+#   * at +0.80 with the default X/Y, |yaw| <= 15 deg and pitch <= 0 are the only attitude
+#     range that is both continuously reachable and clear of `Link3 <-> Link5` contact;
+#   * the outboard X/Y corners are out of reach (a +-0.15/+0.10 x -0.40/-0.10 rectangle
+#     reaches 199/200 uniform targets, the one failure at x=+0.095, y=-0.399);
+#   * every reachable target in the band keeps >= 7.3 mm of convex-hull clearance, and the
+#     near pair's fine-mesh clearance is 20.9 mm at +0.80 (the hull is conservative there).
+#
+# The box below is therefore the *measured* high band, not the full 4.10 X/Y footprint.
+# It starts at the old ceiling +0.40 so the new distribution is exactly the extension; the
+# original 4.10 box stays in the mixture through `replay_ranges` at the unchanged 0.30
+# share, which is what keeps the lower workspace from being forgotten.
+HIGH_BOX_410 = _box(
+    (-0.15, 0.10),
+    (-0.40, -0.10),
+    (0.40, 0.80),
+    (-math.radians(45), math.radians(45)),
+    (-math.radians(30), 0.0),
+    (-math.radians(15), math.radians(15)),
+)
+# One stage: the high run is a mixture (high band + 0.30 replay of the 4.10 box), not a
+# curriculum, because the two boxes are neighbours rather than nested.
+HIGH_BOX_410_STAGE_BOXES = (HIGH_BOX_410,)
+HIGH_BOX_410_STAGE_NAMES = ("stage0_high",)
+START_STAGE_HIGH = 0
+REPLAY_RATIO_HIGH = REPLAY_RATIO
+
+
+# ---------------------------------------------------------------------------------------
+# Stage 4.14b: the operator-selected new initial pose
+# ---------------------------------------------------------------------------------------
+# Measured in `outputs/stage414_high/initial_pose_xminus020_zplus100_preview/`: the TCP moves
+# 0.20 m back in base X and 0.10 m up, Y and the tool attitude unchanged. The same q and TCP
+# are used by the high experiment only; the 4.10 baseline, `model_9999` and the deployment
+# defaults keep their original pose.
+NEW_DEFAULT_Q = (0.554909, 0.814325, -2.553816, -1.402567, -1.016091, 0.000153)
+NEW_DEFAULT_TCP_POS = (0.6998, -0.0999, 0.4727)
+
+# The original 4.10 workspace expressed as *absolute* targets then re-expressed as offsets
+# from the new default, so the replay draw keeps the same points in space:
+#   x: 0.8998 + (-0.15, 0.40) - 0.6998 = ( 0.05, 0.60)
+#   y: -0.0999 + (-0.40, 0.10) + 0.0999 = (-0.40, 0.10)
+#   z: 0.3727 + (-0.30, 0.40) - 0.4727 = (-0.40, 0.30)
+# Angles are relative to the same default orientation, which did not change.
+REPLAY_BOX_NEW = _box(
+    (0.05, 0.60),
+    (-0.40, 0.10),
+    (-0.40, 0.30),
+    (-math.radians(45), math.radians(45)),
+    (-math.radians(30), math.radians(45)),
+    (-math.radians(60), math.radians(60)),
+)
+
+
+# ---------------------------------------------------------------------------------------
+# Stage 4.14d: the +0.60 m high band with a measured Pitch range
+# ---------------------------------------------------------------------------------------
+# Height ceiling lowered from +0.80 m to +0.60 m after the +0.80 m continuous path was shown
+# to fold Link3 into Link5. This box is the measured region of the candidate grid/representative
+# checks (`outputs/stage414_high/high060_pitch30/`): all sampled targets and path midpoints keep
+# >=15 mm on the fine mesh, with Pitch +30 deg available for the D455 downward view.
+# The yaw lower bound is the measured limit at the Pitch +30 deg corner: -15 deg drops the path
+# midpoint to 4.1 mm, so it is excluded until a dedicated path search covers it.
+HIGH_BOX_060 = _box(
+    (0.00, 0.20),
+    (-0.30, -0.10),
+    (0.40, 0.60),
+    (-math.radians(30), math.radians(30)),
+    (-math.radians(30), math.radians(30)),
+    (-math.radians(5), math.radians(15)),
+)
+HIGH_BOX_060_STAGE_BOXES = (HIGH_BOX_060,)
+HIGH_BOX_060_STAGE_NAMES = ("stage0_high060",)
+
+# Keyboard clamps for the preview of the high policy: the same box the policy was trained
+# on, so the operator cannot drive it beyond the measured region by accident.
+KEYBOARD_PROFILES["4.14_high"] = HIGH_BOX_060
+START_STAGE_060 = 0
+REPLAY_RATIO_060 = REPLAY_RATIO
+
+# The replay draw keeps the original 4.10 *absolute positions*: the position offsets below
+# are TARGET_BOX_410 re-expressed about the new default. The orientation range is narrowed to
+# the measured reachable subset of the old orientations: with the full 4.10 rpy the continuous
+# reach from the new pose is 77.5% (120 samples), while roll +-30, pitch -20..+30 and
+# yaw +-30 give 96.7% over the same full position box (narrowed positions do not improve it:
+# 95%). The remaining ~3% are extreme corner combinations; the rule is recorded here rather
+# than claiming the whole old box is reachable.
+REPLAY_BOX_060 = _box(
+    (0.05, 0.60),
+    (-0.40, 0.10),
+    (-0.40, 0.30),
+    (-math.radians(30), math.radians(30)),
+    (-math.radians(20), math.radians(30)),
+    (-math.radians(30), math.radians(30)),
+)
+
+
 def keyboard_box(profile: str | None = None):
     """The clamp box for one keyboard profile, defaulting to the deployed one."""
     name = profile or DEFAULT_KEYBOARD_PROFILE

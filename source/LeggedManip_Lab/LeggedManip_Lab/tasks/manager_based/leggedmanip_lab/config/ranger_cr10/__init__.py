@@ -68,6 +68,18 @@ gym.register(
     },
 )
 
+# Stage 4.14: the same task with the end-effector box raised to pos_z +0.80 m. Independent
+# experiment id; the stage 4.10 deployment and all historical runs are unchanged.
+gym.register(
+    id="RANGER-CR10-TELEOP-HIGH",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.teleop_high_env_cfg:RangerCr10TeleopHighEnvCfg",
+        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:RangerCr10TeleopHighPPORunnerCfg",
+    },
+)
+
 gym.register(
     id="RANGER-CR10-TELEOP-WBC-Play",
     entry_point="isaaclab.envs:ManagerBasedRLEnv",

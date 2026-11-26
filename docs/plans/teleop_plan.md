@@ -6720,3 +6720,113 @@ seed 42、settle 10 步、drive `vx=0.15 m/s` 10 步、turn `wz=0.25 rad/s` 6 �
 （`run_config.json`、`plan.json`、`continuous_steps.json`、`continuous_results.json`、
 `continuous_analysis.json`、各视角 hold 0/30/59 代表帧）；脚本
 `validate_d455_continuous.py`、`analyze_d455_continuous.py`、`d455_eval_common.py`；计划 §48.12。
+
+### 49. 阶段 4.14: TCP +0.80 m 可达性验证与高位训练配置（2026-11-23）
+
+**问题**：保持默认 TCP、X/Y 和工具朝向不变，末端能否从当前位置上抬 +0.80 m（`TARGET_BOX_410`
+的 `pos_z` 上限是 +0.40）？若能，高位 PPO 应采样哪个范围？本轮只做可达性验证、配置修改和短程
+功能测试，不启动长时间 PPO。
+
+协议：默认 TCP 为 base_link 下 `(0.8998, -0.0999, 0.3727)`，工具朝 base +X（rpy 90.02/0.005/
+90.01°）；目标是 `(0.8998, -0.0999, 1.1727)`。IK 只当测量工具，不进入训练。新脚本
+`scripts/ranger_cr10/check_high_reach_080.py`。
+
+#### 49.1 连续运动学路径
+
+从默认位姿出发，固定 X/Y 与工具姿态，每 1 cm 一步推进到 +0.80 m：
+
+| 上抬 | 位置/姿态残差 | sigma_min | cond | 关节限位余量 | 凸包最小间距 | 间距所属对 |
+|---:|---|---:|---:|---:|---:|---|
+| +0.10 | 1e-7 m | 0.224 | 8.9 | 0.572 rad | 18.6 mm | Link1–base |
+| +0.40 | 1e-7 m | 0.228 | 8.8 | 0.704 rad | 18.6 mm | Link1–base |
+| +0.60 | 2e-7 m | 0.228 | 9.0 | 0.704 rad | 12.4 mm | Link3–Link5 |
+| +0.70 | 4e-7 m | 0.218 | 9.4 | 0.704 rad | 4.2 mm | Link3–Link5 |
+| **+0.80** | **1.1e-7 m / 3.8e-8 rad** | **0.168** | **12.3** | **0.704 rad** | **3.6 mm** | **Link3–Link5** |
+
+80 步全部收敛，最大 DLS 步长 1.2e-3 rad（没有换分支的跳变），路径上 0 个接触。同一 X/Y 和
+姿态下的连续上限是 **+0.89 m**（+0.90 m 首次失败，位置残差 4.3 mm）。
+
+#### 49.2 碰撞：凸包与精细几何参考
+
+MuJoCo 当前模型是导入的网格模型，碰撞距离用凸包；`reference_geometry.MeshRef` 用原始三角形
+重新查询同一对。两种表示必须分开看：
+
+| 配置 | Link3–Link5 凸包 | Link3–Link5 精细网格 | Link4–Link6 精细网格 |
+|---|---:|---:|---:|
+| 默认 | 31.6 mm（该对不是最小值） | 31.6 mm | 25.0 mm |
+| +0.40 | 31.6 mm | 31.6 mm | 25.0 mm |
+| +0.60 | 12.4 mm | 31.8 mm | 25.0 mm |
+| **+0.80** | **3.6 mm** | **20.9 mm** | 25.0 mm |
+| yaw +15°/ +0.80 | 15.7 mm | 31.6 mm | 24.9 mm |
+| yaw −15°/ +0.80 | 10.5 mm | 26.9 mm | 24.9 mm |
+
+在 +0.80 m 的折叠处凸包保守约 17 mm；但在 y=0、yaw −15° 的另一构型，凸包 10.5 mm 而网格只有
+**1.68 mm**，说明凸包在不同构型上可能偏保守也可能偏危险。夹爪、D455、雷达、底盘在这些路径上
+都不是最小对，最小对始终是臂内 `Link3–Link5`。高位采样盒内的最差样本（x 0.008、y −0.120、
+z 0.769、rpy −15.5/−0.3/−9.4）精细间距为 **27.3 mm**。
+
+#### 49.3 高位采样盒
+
+原始的 4.10 采样范围不能整体抬到 +0.80：x +0.20/y −0.20 处 IK 差 31.7 mm；pitch +15° 不可达；
+yaw −30° 凸包接触、yaw +30° 只剩 1.0 mm。因此高位盒按实测收缩为：
+
+| 轴 | 范围 |
+|---|---|
+| pos_x | −0.15 .. +0.10 m |
+| pos_y | −0.40 .. −0.10 m |
+| pos_z | **+0.40 .. +0.80 m** |
+| roll | −45° .. +45° |
+| pitch | −30° .. 0° |
+| yaw | −15° .. +15° |
+
+160 个均匀样本：**159 个连续可达（99.4%）**，全部凸包间距为正（最小 7.3 mm，p05 18.6 mm，
+中位 18.6 mm），无穿透；唯一失败点在 (x +0.095, y −0.399)。低 z 的原始 4.10 空间不丢：配置里
+保留 `replay_ratio = 0.30`，从 `TARGET_BOX_410` 取样（原始盒的 30%）。
+
+#### 49.4 Isaac Lab 高位保持
+
+同一 +0.80 m 目标（x 0, y −0.20, z +0.80，姿态默认）在 Isaac Lab 中 1 env：
+
+| 方式 | 位置误差均值 | 其中竖直分量 | 关节跟踪（最大） | 姿态误差 | 6 s TCP 离散 | 终止/非轮接触 |
+|---|---:|---:|---:|---:|---:|---|
+| 连续 IK 关节目标（机械能力） | **13.4 mm** | −10.4 mm（重力下垂） | 0.0076 rad | 0.0165 rad（0.94°） | ≤0.12 mm | 0 / 0 |
+| 冻结 `model_9999` | **114.2 mm** | −64.6 mm | — | 0.108 rad（6.2°） | <0.75 mm | 0 / 0 |
+
+机械臂能在 +0.80 m 稳定保持，误差主要是重力造成的 10.4 mm 下垂；`model_9999` 在这个新目标上
+稳定但不收敛（114 mm），并在保持期让底盘退了 188 mm——现有策略没有覆盖新高位空间，需要重训。
+
+#### 49.5 配置改动
+
+- `workspace_limits.py`：新增 `HIGH_BOX_410`、`HIGH_BOX_410_STAGE_BOXES/NAMES`、
+  `START_STAGE_HIGH`、`REPLAY_RATIO_HIGH = 0.30`。
+- 新增 `config/ranger_cr10/teleop_high_env_cfg.py`：`RangerCr10TeleopHighEnvCfg`，只改
+  `commands.ee_pose`（ranges/limit_ranges/stage_boxes/replay/reach），8D 动作、117D 观测、
+  奖励权重、动作缩放、初始关节姿态全部继承。`reach_table` 关闭：4.8 表只到 +0.55，会把新高
+  位全部判成不可达。
+- `agents/rsl_rl_ppo_cfg.py`：新增 `RangerCr10TeleopHighPPORunnerCfg`，只改
+  `experiment_name = "ranger_cr10_teleop_high"`，其余超参继承。
+- `__init__.py`：注册 `RANGER-CR10-TELEOP-HIGH`；注册表由 35 项变为 36 项，新 id 已确认存在。
+- 短程功能测试：8D 动作、117D policy 观测、盒子外样本 30.9% 且全部落在 4.10 重放盒内、无 NaN、
+  无终止；从 `model_9999` 以 `--load_weights_only` 恢复 2 个 iteration（8 env，10 s）完成，
+  新日志在 `logs/rsl_rl/ranger_cr10_teleop_high/`，历史目录未动。
+
+后续正式训练命令（本轮未执行）：
+
+```bash
+/home/ubuntu/miniconda3/envs/env_isaaclab5/bin/python scripts/rsl_rl/train.py \
+  --task RANGER-CR10-TELEOP-HIGH --headless --num_envs 4096 --seed 42 \
+  --resume --load_run baseline_model_9999 --checkpoint model_9999.pt \
+  --load_weights_only --run_name high_z080
+```
+
+#### 49.6 结论
+
+**+0.80 m 运动学可达、存在无碰撞连续路径、机械臂可稳定保持（13.4 mm，重力下垂 10.4 mm）。**
+推荐高位采样范围就是 49.3 的实测盒（x −0.15..+0.10、y −0.40..−0.10、z +0.40..+0.80、roll
+±45°、pitch −30..0°、yaw ±15°，原始 4.10 盒保持 30% 重放）。`model_9999` 在 +0.80 m 上不收敛
+（114 mm），因此高位能力必须通过独立 PPO 实验获得；本轮没有启动长时间 PPO，也没有修改
+`model_9999`、默认部署、历史日志或 `agx`。
+
+产物：`outputs/stage414_high/high_reach_080.json`、`high_hold_ik.json`、
+`high_hold_policy.json`、`high_env_smoke.json`；脚本 `check_high_reach_080.py`、
+`check_high_hold_isaac.py`、`check_high_env_smoke.py`。

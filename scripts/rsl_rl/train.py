@@ -136,6 +136,11 @@ logger = logging.getLogger(__name__)
 
 import LeggedManip_Lab.tasks  # noqa: F401
 
+# Optional, metrics-only instrumentation: enabled by setting PPO_METRIC_JSONL to a file path.
+# It monkeypatches the installed RSL-RL classes at runtime; a normal run is unchanged.
+if os.environ.get("PPO_METRIC_JSONL"):
+    import ppo_metric_hook  # noqa: F401, E402
+
 torch.backends.cuda.matmul.allow_tf32 = True
 torch.backends.cudnn.allow_tf32 = True
 torch.backends.cudnn.deterministic = False

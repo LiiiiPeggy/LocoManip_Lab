@@ -245,6 +245,95 @@ Also measured: GJK against MuJoCo on the *same* hulls agrees to 0.000 mm at `tol
 +0.1 mm, max 2.9 mm at the default `tol=1e-4` -- that is the convergence tolerance, not a bug).
 Keep the two error sources apart: algorithm error is zero, geometry error is the hull-vs-mesh gap.
 
+## The +0.80 m tool workspace is reachable only in a measured sub-box (2026-11-23)
+
+Continuous IK from the default posture (X/Y and tool attitude held, 1 cm steps) reaches
+**+0.89 m**; +0.80 m is exact at every step with joint-limit slack 0.47 rad, smallest Jacobian
+singular value 0.168 and condition number <= 12.3 (`check_high_reach_080.py`). What limits the
+*sampling box* is the fold and the X/Y/attitude corner, not reach: the full 4.10 footprint at
++0.80 m has unreachable corners and yaw/pitch directions. The measured box is
+**x -0.15..+0.10, y -0.40..-0.10, z +0.40..+0.80, roll +-45 deg, pitch -30..0 deg, yaw +-15 deg**;
+159/160 uniform targets are continuously reachable, hull clearance >= 7.3 mm, fine-mesh >= 27.3 mm.
+
+Two numbers that must not be collapsed, because the hull errs in both directions at this fold:
+at +0.80 m the Link3/Link5 hull reads 3.6 mm against 20.9 mm on the mesh (conservative), while at
+y=0, yaw -15 deg the hull reads 10.5 mm against 1.68 mm on the mesh (dangerous by 9 mm). The fine
+query is the reference; the hull is a simulation detail. This extends the section above.
+
+Pulling the default TCP straight back 20 cm in base -X with the tool attitude held is exact in
+IK but has **only one branch**, and that branch intersects `Link2 <-> Link5` on the triangle
+meshes (MuJoCo reports -20.3 mm). The last clear 1 cm step is -0.17 m (10.7 mm fine), -0.18 m is
+tangent at 0.46 mm, -0.19/-0.20 m intersect; with the 15 mm safety margin the supported pullback
+is -0.16 m (21.1 mm). Raising Z resolves it without changing the attitude: at x = 0.70 m the
+fine `Link2-Link5` clearance is 6.8 mm at +3 cm, 14.7 mm at +4 cm, **22.5 mm at +5 cm**, and
+61.5 mm at +10 cm, so **+5 cm** is the smallest lift above the 15 mm margin. A shorter default
+reach therefore needs a changed tool attitude, Y, or a Z lift -- not just an X shift.
+
+The selected preview pose (2026-11-23) is TCP (0.6998, -0.0999, 0.4727) m: pull back 20 cm and
+raise 10 cm. Fine clearance 24.9 mm (Link4-Link6; Link2-Link5 61.4 mm), hull 18.6 mm, joint
+slack 0.306 rad. Two IK branches exist at that target: the continuous one (clear) and an
+elbow-down mirror with 0.049 rad slack whose Link2 hits the lidar by 31 mm -- always take the
+continuous branch. The -0.20 m pullback without the lift remains infeasible; with the 15 mm
+margin the largest unraised pullback is -0.16 m (21.1 mm).
+
+The 10k high-task PPO run finished on 2026-11-24 (62,782 s, 4096 envs, 41 checkpoints). The
+best checkpoint is **not the final one**: model_8000 has the highest coarse 50 mm/5 deg high
+success (85.9 %), model_7000 is the balanced choice (84.1 % coarse, 25.6 % strict 30 mm/2 deg,
+high pos 53.7 mm), and model_9000/9999 regress because Z+0.60 success collapses from 80 % to
+0 % while Pitch+30 and replay stay ~86 %. Strict 30 mm/2 deg success is generally low because
+the orientation mean is ~4 deg. Always select on the fixed test, not the last checkpoint or the
+training reward.
+
+The 10k high-task PPO run (2026-11-23) starts from model_9999 with `--load_weights_only` at
+1e-4; at 4096 envs the adaptive schedule settles at **5.06e-5** with KL ~0.01 and finite
+parameters. A weights-only load from model_9999 shows a large first-update KL shock in a small
+8-env test (and in an original-4.10 control), which is why 4096 envs (low-variance gradient)
+matters. The replay orientation range was narrowed to roll ±30°, pitch −20..+30°, yaw ±30°,
+which raises continuous reach from 77.5% (full old rpy) to 96.7% over the full old position
+box. Training metrics are captured by the optional `PPO_METRIC_JSONL` hook (KL, gradient norms,
+per-dim std, finiteness), not by the console alone.
+
+The +0.60 m high experiment (2026-11-23) now uses the new default pose in
+`RangerCr10TeleopHighEnvCfg` (deep-copied articulation init joints, command default TCP
+0.6998/−0.0999/0.4727, reset joint scale fixed at 1.0, 4.8 reach table removed). Its sampled
+box is X 0.00..+0.20, Y −0.30..−0.10, Z +0.40..+0.60, Roll ±30°, Pitch ±30°, Yaw −5..+15°;
+20/20 random samples pass mid+end fine checks with min 24.78 mm. Yaw is asymmetric because at
+the Pitch +30 corner −15° drops the path minimum to 4.1 mm while −5° keeps 21.2. The selected
++0.60 m / Pitch +30 route has fine min 19.32 mm and its Isaac execution keeps 19.38 mm; the
+hold is 10.42 mm with a 0.147 rad transient lag and 3.36 rad/s peak, so formal evaluation
+routes need time scaling. The 30% replay of the old absolute workspace is only 82% reachable
+from the new pose. `model_9999` is OOD at the new band (431–588 mm), so the fine-tune starts
+from it but cannot use it as a controller.
+
+An X+pitch route **does** reach +0.80 m from the new default: move the TCP forward +0.20 m
+and pitch −15° (X +0.25…+0.35 works too); fine clearance stays >=24.79 mm and the joint slack
+is 0.1996 rad. But −15° points the D455 **up** 15°. Downward pitch at +0.80 m is not safely
+reachable: pitch 0 has no IK solution, and +15/+30/+45 exist only in a far base-yaw branch
+(q1 ≈ −3.6…−3.85) whose best joint-space connection is 9.2–10.1 mm, below the 15 mm margin
+(not proven impossible, just not found). The downward view is safe lower: Pitch +30° up to
++0.60 m and +15° up to +0.70 m, with path minima 19.35/17.87 mm. D455 depression equals tool
+pitch. Any high workspace adoption must therefore be position-dependent, not a 6-D rectangle.
+
+The selected new default pose (2026-11-23) **cannot** reach +0.80 m safely: a straight
+continuous lift from q=[0.554909,0.814325,-2.553816,-1.402567,-1.016091,0.000153] converges
+but folds Link3 into Link5. Fine clearance falls to 15.38 mm at +0.52 m, 7.66 mm at +0.60,
+0.19 mm at +0.68 and intersects from +0.70; the safe ceiling with the 15 mm margin is
+**0.52 m**. A second IK branch reaches +0.80 m with 24.9 mm fine clearance but is not
+continuously reachable from the new default, so it does not satisfy the path requirement.
+This is because the new pose starts 10 cm higher: +0.80 m is z=1.2727 m, and even the old
+absolute top (z=1.1727 m) intersects from the new pose. Consequently the high training
+config must not adopt the new pose with its old +0.80 m box; if it is adopted later, the reset
+joint scaling must be fixed at 1.0 (the inherited 0.5-1.5 scaling leaves the safe branch).
+Positive tool pitch maps 1:1 to D455 downward depression, but the pitch range expansion is
+blocked by this height failure.
+
+Mechanically the arm holds +0.80 m with 13.4 mm mean TCP error, of which 10.4 mm is vertical
+gravity droop (joint tracking 0.0076 rad, orientation 0.94 deg, TCP spread <=0.12 mm over 6 s).
+The frozen `model_9999` holds the same command at 114 mm / 0.108 rad and creeps the base 188 mm,
+so the band needs a new PPO run, not a config-only switch. Task id `RANGER-CR10-TELEOP-HIGH`,
+experiment `ranger_cr10_teleop_high`; the original 4.10 box stays in the mixture at the unchanged
+0.30 replay ratio, and the 4.8 reach table (ceiling +0.55) must not be used for it.
+
 ## A vertex-to-surface minimum is not a distance (2026-11-06)
 
 The stage-4.13 reference took the min over both directions of vertex-to-triangle distances. Two boxes

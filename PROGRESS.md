@@ -1247,3 +1247,244 @@ Recorded because it misleads edits; neither item changes runtime behavior.
    translation metric is renamed `max_offset_from_reset_mm` with a separate
    `max_offset_from_first_hold_mm`. Evidence: `outputs/stage413/b/d455_cont_{plan,full}/`; plan
    §48.12.
+
+   **Stage 4.14: the tool workspace can be raised to +0.80 m, and the high training config is
+   ready (2026-11-23).** Question: with the default TCP, X/Y and tool attitude held, can the tool
+   go +0.80 m up, and if so what should PPO sample? `check_high_reach_080.py` (new) answers the
+   mechanics; no training was run. Continuous IK from the default posture to +0.80 m in 1 cm
+   steps converges every step (final residual 1.1e-7 m / 3.8e-8 rad), with joint-limit slack
+   >= 0.472 rad, smallest Jacobian singular value 0.168 and condition number <= 12.3, and the
+   largest DLS step 1.2e-3 rad -- no branch jump, no singularity. The measured ceiling on the
+   same X/Y and attitude is **+0.89 m** (first failure at +0.90, 4.3 mm position residual).
+   MuJoCo's convex-hull model gives a minimum clearance of 3.6 mm at +0.80, owned by
+   `Link3 <-> Link5`; no step has a contact and the gripper/D455/lidar/base are never the
+   binding pair. The fine triangle-mesh reference puts that pair at **20.9 mm** at +0.80
+   (default 31.6 mm, +0.40 31.6 mm, +0.60 31.7 mm; Link4/Link6 24.9 mm throughout), so the hull
+   is conservative here by ~17 mm. The hull is *not* uniformly conservative: at y=0, yaw -15 deg
+   the hull reports 10.5 mm while the mesh is 1.68 mm, which is why the sampled box is drawn
+   from measured targets rather than from the hull alone.
+   The binding constraint at +0.80 m is not reach but the X/Y/attitude corner: the original 4.10
+   footprint (x -0.15..+0.40, y -0.40..+0.10, pitch -30..+45, yaw +-60) is partly unreachable
+   there (e.g. x +0.20, y -0.20 misses by 31.7 mm; pitch +15 is unreachable; yaw -30 hull-contacts
+   and yaw +30 has 1.0 mm of hull clearance). The measured band used in the config is **x
+   -0.15..+0.10, y -0.40..-0.10, z +0.40..+0.80, roll +-45 deg, pitch -30..0 deg, yaw +-15 deg**:
+   159 of 160 uniform samples are continuously reachable (99.4%), all with positive hull
+   clearance (min 7.3 mm, p05 18.6 mm), and the worst sampled configuration is 27.3 mm on the
+   fine mesh. Config: `workspace_limits.HIGH_BOX_410`, `teleop_high_env_cfg.py`,
+   registration `RANGER-CR10-TELEOP-HIGH`, and a separate PPO runner cfg
+   (`RangerCr10TeleopHighPPORunnerCfg`, experiment `ranger_cr10_teleop_high`) whose actor/critic,
+   hyper-parameters and 8-D/117-D interface are inherited unchanged. The original 4.10 box
+   remains 30% of every resample (`replay_ratio` unchanged, now drawn from `TARGET_BOX_410`);
+   the 4.8 reach table is not used because it stops at +0.55. Short functional tests: in Isaac
+   Lab, feeding the continuous-IK joint targets through the real action term holds +0.80 m with
+   13.4 mm mean TCP error, of which 10.4 mm is vertical gravity droop, 0.0076 rad maximum joint
+   tracking error, 0.0165 rad (0.94 deg) orientation error and <=0.12 mm TCP spread over 6 s,
+   with zero terminations and zero non-wheel contacts; the frozen `model_9999` at the same
+   command reaches only 114.2 mm (vertical -64.6 mm, orientation 0.108 rad) and creeps the base
+   188 mm, i.e. the current policy does not cover the new band. The env smoke test confirms
+   8-D actions, 117-D policy observations, 30.9% replay outside the high box (all inside the
+   4.10 box), no NaN and no termination. A 2-iteration resume functional test from `model_9999`
+   (8 envs, weights only) completed in 10 s, removed nothing, and created its own
+   `logs/rsl_rl/ranger_cr10_teleop_high/2026-11-23_20-32-56_high_smoke_2it/`; the baseline run is
+   reachable there through the `baseline_model_9999` symlink. **Verdict: +0.80 m is
+   kinematically reachable with a collision-free continuous path and mechanically holdable; the
+   recommended sampling range is the measured box above, and `model_9999` must be retrained to
+   use it.** No long PPO run was started. Evidence: `outputs/stage414_high/high_reach_080.json`, `high_hold_ik.json`,
+   `high_hold_policy.json`, `high_env_smoke.json`; plan section 49.
+
+   **Stage 4.14 preview: pulling the default TCP back 0.20 m is kinematically exact but
+   self-colliding (2026-11-23).** Requested target `(0.6998, -0.0999, 0.3727)` m, i.e. base
+   −X 0.20 m from the default, with Y/Z and the gripper/D455 attitude held. IK reaches it
+   exactly (`q = [0.5549, 0.7139, -2.7161, -1.1398, -1.0161, 0.0002]` rad; position residual
+   1.6e-7 m, orientation 3e-6 deg; nearest-to-default multi-start returns the same q; all six
+   joints inside limits with the smallest slack 0.144 rad at joint 3). It is **not physically
+   feasible**: the `Link2 <-> Link5` triangle meshes intersect (fine reference, status
+   `exact`, `intersects = true`; MuJoCo reports the same pair at −20.3 mm). Only one IK branch
+   exists (300 random restarts converge to the same configuration). The 1 cm boundary sweep
+   along the same branch: −0.15 m 31.9 mm fine, −0.16 m 21.1 mm, −0.17 m 10.7 mm (last clear
+   step), −0.18 m 0.46 mm (tangent, the last collision-free 1 cm step), −0.19/−0.20 m intersect.
+   With the training safety margin of 15 mm, the largest supported pullback is **−0.16 m**
+   (21.1 mm). Both poses were rendered from
+   identical cameras in the deployment MuJoCo model (side/top/oblique, chassis footprint
+   outlined in the top views, red/blue overlay, contact sheet) and saved with joints,
+   clearances and the footprint comparison in
+   `outputs/stage414_high/initial_pose_xminus020_preview/`. The gripper still protrudes 290 mm
+   in front of the chassis footprint at the default and 90 mm after the pullback; the D455
+   250 mm / 50 mm. No default joint, TCP constant, workspace/training config, checkpoint or
+   previous +0.80 result was modified; no PPO was started. Evidence: `metrics.json`,
+   `pullback_sweep.json`, `README.md`; script `preview_initial_pose_xminus020.py`.
+
+   **Stage 4.14 preview follow-up: raising the TCP 5 cm clears the pullback collision
+   (2026-11-23).** Keeping the 20 cm base −X pullback, the Y coordinate and the tool attitude,
+   a 5 cm lift gives `q = [0.554908, 0.778498, -2.636519, -1.284038, -1.016092, 0.000153]` rad,
+   TCP `(0.69978, -0.09989, 0.42268)` m (residual 1.1e-7 m / 2.7e-6 deg), joint slack 0.223 rad,
+   and **22.54 mm** fine-mesh clearance at `Link2-Link5` (hull 17.38 mm, conservative), i.e.
+   above the 15 mm training margin. The height sweep at x = 0.70 m: +0.00/+0.02 m intersect,
+   +0.03 m 6.80 mm, +0.04 m 14.71 mm, **+0.05 m 22.54 mm**, +0.10 m 61.47 mm. Raising only the
+   height at x = 0.90 m is always clear but does not change the forward reach. Footprint is
+   unchanged in x/y: gripper 89.9 mm and D455 49.5 mm beyond the chassis projection. Renders
+   (same cameras and model as the first preview) are in
+   `outputs/stage414_high/initial_pose_xminus020_zplus050_preview/`; no default, config,
+   checkpoint or +0.80 m result was modified. Evidence: `metrics.json`, `README.md`.
+
+   **Stage 4.14 preview decision: selected initial pose = TCP (0.6998, −0.0999, 0.4727) m
+   (base −X 0.20 m, +Z 0.10 m) (2026-11-23).** The operator chose the +10 cm lift. Continuous IK
+   from the default posture gives `q = [0.554909, 0.814325, -2.553816, -1.402567, -1.016091,
+   0.000153]` rad with 8.0e-8 m / 2.7e-6 deg residuals, joint slack 0.306 rad and 27.5 Jacobian
+   condition number; all six joints inside limits. MuJoCo hull minimum is 18.55 mm (the constant
+   Link1–base_link mount gap); the fine triangle-mesh minimum is **24.88 mm** on `Link4–Link6`,
+   and the pair that blocked the unraised pullback, `Link2–Link5`, is 61.38 mm. Two IK branches
+   exist: the continuous/nearest one above, and an elbow-down mirror
+   `[0.555, -1.521, 2.554, 2.108, -1.016, 0]` with 0.049 rad slack whose Link2 intersects the
+   lidar by 31.1 mm; a policy starting at the default posture follows the clear branch. Footprint
+   is unchanged in x/y: gripper 89.9 mm and D455 49.5 mm in front of the chassis projection
+   (default 289.9 / 249.5 mm). Renders (same model, EGL, identical cameras) are in
+   `outputs/stage414_high/initial_pose_xminus020_zplus100_preview/`. Separately, the independent
+   review of the original −0.20 m preview confirmed all numbers and the single-branch claim, and
+   corrected the margin recommendation: the largest pullback with the 15 mm margin is **−0.16 m**
+   (21.1 mm), not −0.15 m; the last collision-free 1 cm step is −0.18 m (0.46 mm tangency). The
+   preview script now generates the sweep itself (`--sweep`), records the IK branch count and
+   distinguishes collision / below-margin / clear, and the −0.20 m artifacts were regenerated
+   with it. No default joint, TCP constant, workspace/training config, checkpoint or +0.80 m
+   result was modified; no PPO, no commit.
+
+   **Stage 4.14b: the selected new initial pose cannot raise +0.80 m safely; the Pitch
+   expansion is blocked (2026-11-23).** Applied the operator-selected default
+   `NEW_DEFAULT_Q = [0.554909, 0.814325, -2.553816, -1.402567, -1.016091, 0.000153]` rad
+   (TCP 0.6998, −0.0999, 0.4727 m; orientation identical to the old default to 3e-5 deg) in
+   an in-script Isaac override: the asset `default_joint_pos` matches it exactly, the reset
+   uses joint scale 1.0 (the inherited 0.5–1.5 scaling would leave the safe branch), the
+   post-reset gravity sag is at most 0.0105 rad (TCP 7.64 mm low), with no contacts or
+   terminations. The straight continuous Cartesian path to z = 1.2727 m converges exactly
+   (8e-8 m), with sigma_min 0.072, condition number <= 27.4 and >= 0.323 rad joint slack, but
+   `Link3 <-> Link5` fails: the fine-mesh clearance is 19.29/17.36/15.38/13.36 mm at
+   +0.48/+0.50/+0.52/+0.54 m, 7.66 mm at +0.60, 0.19 mm at +0.68, and intersects from
+   +0.70 m. The MuJoCo hull is conservative below that (hull negative from ~0.54 m while the
+   mesh is 13 mm) but agrees above +0.70. **Maximum safe height from the new pose: 0.52 m
+   with the 15 mm margin; 0.68 m collision-free (0.19 mm, unusable); +0.80 m is not safe.**
+   Cause: the new default starts 10 cm higher, so +0.80 m is z = 1.2727 m and the arm folds
+   Link3 into Link5; even the old absolute top (z = 1.1727 m, +0.70 m from the new default)
+   intersects. 300 restarts find a second IK branch at +0.80 m with 24.9 mm fine clearance
+   (`q = [0.55, -0.38, 0.57, 2.95, -1.02, 0]`), but it is not reachable continuously from the
+   new default and was not accepted. Isaac holds: +0.80 m 2.53 mm mean position error
+   (max 4.43), −2.20 mm vertical, 0.0059 rad orientation, 0.0044 rad joint tracking; +0.52 m
+   5.00 mm mean, −4.91 mm vertical, 0.0086 rad tracking; both stable, but self-collisions are
+   off in that env and the fine-mesh result is the authority. D455 optical axis measured from
+   the actual URDF chain: positive pitch maps 1:1 to depression (0.02/10.02/15.02/20.02/
+   30.02/45.02/60.02 deg at 0/10/15/20/30/45/60 deg), so a downward view is possible, but the
+   Pitch range was **not** expanded because the height gate failed. Per the task's failure
+   rule the high training config and range were not modified: `NEW_DEFAULT_Q`,
+   `NEW_DEFAULT_TCP_POS` and the absolute-target-preserving `REPLAY_BOX_NEW` are staged in
+   `workspace_limits.py`, the current high config still uses the old pose, and its box plus
+   the 4.8 reach table are invalid for the new pose. No PPO smoke, no commit. Evidence:
+   `outputs/stage414_high/new_default_high_pitch/`; scripts `check_new_default_reach.py`,
+   `check_new_default_isaac.py`.
+
+   **Stage 4.14c: an X+pitch route reaches +0.80 m, but only with the D455 looking up; the
+   downward view is safe only below +0.70 m (2026-11-23).** Kept the selected new default
+   pose. Continuous DLS paths from it, fine-mesh checked at 15 mm along every sample:
+   **X +0.20 m and Pitch −15° reaches +0.80 m** (target 0.89978, −0.09989, 1.27268), final
+   joints [0.2307, 0.0173, −0.6890, −2.2016, −1.3483, −0.0607], fine minimum **24.79 mm**
+   (Link4–Link6; Link3–Link5 above it), hull minimum 5.10 mm (conservative), joint slack
+   0.1996 rad, sigma_min 0.079, condition number <= 25.0; X +0.25/+0.30/+0.35 with the same
+   pitch also pass (fine 24.79). The D455 then points **14.98° up**. Pitch 0° at +0.80 m has
+   no IK solution (60 restarts); Pitch +15/+30/+45° exist only in a far base-yaw branch
+   (q1 ≈ −3.6…−3.85, slack 0.069–0.240), and the joint-space connections tried reach only
+   9.22 mm (default → branch) and 10.10 mm (safe high pose → branch), below the 15 mm
+   margin: **no safe downward +0.80 m route found**, not proven impossible. The downward
+   view is safe lower: Pitch +30° up to +0.60 m (endpoint 30.09 mm, path min 19.35; +0.65
+   unreachable) and Pitch +15° up to +0.70 m (endpoint 25.94, path min 17.87; +0.75
+   unreachable), with path minima 22.85/24.35 mm at +0.40/+0.50 m. D455 depression equals
+   pitch (15.02°/30.02° at +15/+30). Isaac holds: +0.80 m/X+0.20/Pitch−15 10.41 mm mean
+   (max 12.02, vertical −7.91, 0.0071 rad joint tracking, spread <=0.22 mm); +0.50 m/X+0.30/
+   Pitch+30 13.28 mm (max 15.54, vertical −11.45, 0.0088 rad, spread <=0.31 mm); both
+   stable, self-collisions off in the env. Suggested position-dependent envelope: +0.40–
+   +0.60 m with Pitch to +30°, +0.60–+0.70 m with Pitch to +15°, +0.70–+0.80 m only Pitch
+   −15° (camera up); Y default, roll/yaw not re-validated. The high training config, its
+   box, the reach table and all prior evidence were left unchanged; no PPO. Evidence:
+   `outputs/stage414_high/route_search_080/`; scripts `search_high_route.py`,
+   `check_new_default_isaac.py`.
+
+   **Stage 4.14d: new default pose integrated into the +0.60 m high experiment; Pitch +30
+   verified through execution (2026-11-23).** The independent high config now deep-copies the
+   articulation config, sets the arm init joints to `NEW_DEFAULT_Q` (TCP 0.6998, −0.0999,
+   0.4727 m; 0.873 m above the floor after the 7.6 mm sag), sets the command term's default TCP
+   to the same position (quaternion unchanged), fixes the reset joint scale at 1.0 so a reset
+   cannot leave the safe branch, drops the invalid 4.8 reach table, and samples
+   `HIGH_BOX_060`: X 0.00..+0.20, Y −0.30..−0.10, Z +0.40..+0.60, Roll ±30°, Pitch ±30°, Yaw
+   −5..+15° (relative to the new default). The 30% replay is the original 4.10 workspace
+   re-expressed as absolute targets about the new default; its continuous reachability from
+   the new pose is **82/100** random samples (the remaining 18% are mostly low-Z/extreme-
+   attitude old targets, kept as the original distribution and not claimed reachable). The
+   Yaw lower bound is measured at the Pitch +30 corner: −15° path min 4.1 mm, −12° 8.9, −10°
+   12.1, −8° 15.6, −5° 21.2. The selected +0.60 m / Pitch +30 / X +0.20 route (fine min
+   **19.32 mm** at Link3–Link5, endpoint 25.0, hull −0.89 conservative, joint slack 0.174 rad,
+   sigma_min 0.108) was executed in Isaac as the exact 60-step joint trajectory: max joint
+   tracking lag 0.147 rad, max joint speed **3.36 rad/s** (above the 3.0–3.2 actuator limits,
+   so a formal evaluation route should be time-scaled), hold 6 s at **10.42 mm** mean position
+   error (max 11.66, vertical −7.91, orientation 0.0136 rad, joint 0.0072 rad, spread <=0.14
+   mm, base drift <0.001 mm, no terminations/contacts). Re-querying the **actual executed**
+   joint states every third row (replay + hold) gives a fine minimum of **19.38 mm**, i.e. the
+   tracking lag did not erode the 19.32 mm commanded margin. The high workspace was validated
+   by 20/20 random box samples (mid+end fine min 24.78 mm) plus representative corners
+   (Pitch ±30 at z 0.4/0.6, x 0/0.2, y −0.1/−0.3, Roll ±30, Yaw +15 all >=24.7 mm). The D455
+   optical axis is 30.02° down at Pitch +30. Environment smoke: asset default q and command
+   default TCP match, reset scale (1.0,1.0), 8-D action, 117-D policy observation, 69.06%
+   high-box / 30.94% replay samples, no NaN/termination. `model_9999` on the new high targets
+   is heavily OOD: 431/558/588/481 mm position error at z0.40/p0, z0.50/p+30, z0.60/p+30,
+   z0.60/p−30 (orientation 0.084–0.270 rad), so it is a fine-tune starting point only. The
+   64-env, 3-iteration PPO smoke from `model_9999` (weights only) completed in 14.9 s in its
+   own directory; success 0 and `collision_sensor` 0.167 env-steps reflect the OOD baseline
+   and the conservative Isaac box proxy (the fine mesh at the new default is ~25 mm), with no
+   base contact or bad orientation. No long PPO was started. Evidence:
+   `outputs/stage414_high/high060_pitch30/`; scripts `search_high_route.py`,
+   `check_new_default_isaac.py`, `check_high_env_smoke.py`, `check_high_policy_baseline.py`.
+
+   **Stage 4.14d: 10k high-task PPO launched from model_9999 (2026-11-23).** Authorized 10,000
+   new PPO iterations on `RANGER-CR10-TELEOP-HIGH` with 4096 envs, seed 42, `--load_weights_only`
+   from `model_9999`, independent run `high060_ft_10k_seed42`; 4096 envs fit (GPU 14.0/49.1 GB,
+   34.6 GB free), first iteration 6.9 s, observed 15.7k FPS, ETA about 18–19 h. Config: new
+   default pose/TCP, Z ceiling +0.60 m, `HIGH_BOX_060` (X 0.00..+0.20, Y −0.30..−0.10, Z
+   +0.40..+0.60, Roll ±30°, Pitch ±30°, Yaw −5..+15°), reset joint scale 1.0, no 4.8 reach
+   table. Replay: original 4.10 absolute positions with the orientation narrowed to the measured
+   reachable subset (roll ±30°, pitch −20..+30°, yaw ±30°); continuous reach 96.7% over the full
+   old position box versus 77.5% with the full old rpy. Stability: a first-update KL shock is
+   inherent to a weights-only load from model_9999 (the 4.10-env control shows the same), so the
+   high runner starts at 1e-4 instead of 5e-4; at 4096 envs the adaptive scheduler settles at
+   **5.06e-5** (iteration 2), KL 0.009–0.011, value loss ~7.7, parameters finite. A metrics hook
+   (`PPO_METRIC_JSONL`) writes per-iteration KL mean/max, actor/critic gradient norms, per-dim
+   action std, value/return statistics and finiteness; `export_training_metrics.py` merges it with
+   the TensorBoard scalars into `training_metrics.csv` (iteration, env steps, reward, losses,
+   tracking/collision metrics, FPS, cumulative time). Snapshot: command, git HEAD/status/dirty
+   diff, initial checkpoint SHA-256, versions, GPU state, config copies, run PID, detached monitor
+   (`monitor_high_training.py`: process/GPU/disk/NaN checks, checkpoint SHA-256 manifest,
+   SIGTERM only on non-finite parameters or 3 consecutive KL > 50). Output:
+   `outputs/stage414_high/ppo_high060_10k_seed42/`; run dir
+   `logs/rsl_rl/ranger_cr10_teleop_high/2026-11-23_22-53-10_high060_ft_10k_seed42/`. Checkpoints
+   every 250 iterations (`--save_interval 250`); `model_0.pt` saved at launch. The 18-hour run
+   continues independently; fixed-test checkpoint evaluation and paper data will be generated
+   from the saved checkpoints after completion.
+
+   **Stage 4.14d: 10,000-iteration high-task PPO completed; the best checkpoint is model_7000,
+   not the final model_9999 (2026-11-24).** The 4096-env run finished 10,000 new updates in
+   62,782 s (17.44 h) with no NaN/Inf, no SIGTERM and no OOM; 41 checkpoints (every 250,
+   model_0…model_9999). Training rollout (first→last 10%): reward 108→184.5, TCP position
+   error 386→52 mm, orientation error 0.091→0.127 rad (worse), success 0.03→95.1%, sensor-proxy
+   collision 8.9→0.49%, proxy clearance 7.8→13.1 mm, base XY velocity error ~0.16 m/s
+   (unchanged). Fixed-command evaluation (13 nodes × 3 eval seeds × 10 targets, 30 steps,
+   50 mm/5° success with Wilson CI): high Z 0.40–0.60 success 0 % through 1000, 28.9 % at
+   2000, 57–58 % at 3000–5000, 84.1 % at 6000/7000, **85.9 % at 8000**, then **57.4/58.5 % at
+   9000/9999**; the regression is `high_60` (Z+0.60) falling from 80 % at 8000 to **0 %** at
+   9000/9999, while Pitch+30 stays 84–87 % and replay stays ~86 %. Strict 30 mm/2° success is
+   **25.6 % at model_7000 and 0 % at model_8000** (orientation mean 4.06/4.08° exceeds 2° in
+   most categories); model_0 is 0 % on both. Best balanced checkpoint: **model_7000** (high
+   50/5 84.1 %, 30/2 25.6 %, high pos 53.7 mm, high rot 4.06°, replay 86.1 %); highest coarse
+   success: **model_8000** (85.9 %, high pos 59.8 mm, replay 86.1 %). Per-seed high success at
+   8000 is 84.4/85.6/87.8 %. No contact steps in the fixed evaluation; the Isaac proxy is
+   conservative, and the fine-mesh re-check of the fixed trajectories is running. Artifacts:
+   `outputs/stage414_high/ppo_high060_10k_seed42/` (`training_metrics.csv`,
+   `checkpoint_evaluation.csv` 390 rows, `checkpoint_summary.csv`, `training_summary.md`,
+   `figures/` 1–10, `checkpoint_manifest.json`); run
+   `logs/rsl_rl/ranger_cr10_teleop_high/2026-11-23_22-53-10_high060_ft_10k_seed42/`. The final
+   model is not the recommended one; the training seed count is one (42), so the three
+   evaluation seeds are not independent training seeds.

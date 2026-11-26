@@ -113,6 +113,24 @@ class RangerCr10TeleopPPORunnerCfg(RslRlOnPolicyRunnerCfg):
     )
 
 
+# Stage 4.14: the +0.80 m workspace experiment. The PPO recipe, actor/critic sizes and
+# action/observation interfaces are inherited unchanged on purpose -- the only new variable
+# is the command box. A separate experiment name keeps its logs and checkpoints out of the
+# historical `ranger_cr10_teleop` tree.
+@configclass
+class RangerCr10TeleopHighPPORunnerCfg(RangerCr10TeleopPPORunnerCfg):
+    experiment_name = "ranger_cr10_teleop_high"
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        # Stability fix for the new default pose: the first update from model_9999 on the
+        # out-of-distribution high targets produced a per-mini-batch KL of ~220 at the 4.10
+        # learning rate and drove the adaptive schedule to its 1e-5 floor in one iteration.
+        # Starting at 1e-4 keeps the first step inside the adaptive band; every other PPO
+        # hyper-parameter is inherited unchanged. See outputs/stage414_high/ppo_high060_10k_seed42.
+        self.algorithm.learning_rate = 1e-4
+
+
 # Flat -- fixed-base baseline (the chassis is braked).
 @configclass
 class RangerCr10FlatPPORunnerCfg(RslRlOnPolicyRunnerCfg):
