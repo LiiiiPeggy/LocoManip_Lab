@@ -131,6 +131,19 @@ class RangerCr10TeleopHighPPORunnerCfg(RangerCr10TeleopPPORunnerCfg):
         self.algorithm.learning_rate = 1e-4
 
 
+# Stage 4.15: full-workspace experiment around the centered default pose. Same PPO recipe
+# and network; a separate experiment name; the 1e-4 initial LR is the same stability choice
+# as the Stage 4.14 high run (a weights-only load from a pretrained actor has a large first
+# update at 5e-4), documented in the training summary.
+@configclass
+class RangerCr10TeleopFullPPORunnerCfg(RangerCr10TeleopPPORunnerCfg):
+    experiment_name = "stage415_centered_full_10k_seed42"
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self.algorithm.learning_rate = 1e-4
+
+
 # Flat -- fixed-base baseline (the chassis is braked).
 @configclass
 class RangerCr10FlatPPORunnerCfg(RslRlOnPolicyRunnerCfg):

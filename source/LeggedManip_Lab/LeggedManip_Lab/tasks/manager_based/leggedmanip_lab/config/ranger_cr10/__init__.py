@@ -80,6 +80,17 @@ gym.register(
     },
 )
 
+# Stage 4.15: full low/mid/transition/high workspace around the centered default pose.
+gym.register(
+    id="RANGER-CR10-TELEOP-FULL",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.teleop_full_env_cfg:RangerCr10TeleopFullEnvCfg",
+        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:RangerCr10TeleopFullPPORunnerCfg",
+    },
+)
+
 gym.register(
     id="RANGER-CR10-TELEOP-WBC-Play",
     entry_point="isaaclab.envs:ManagerBasedRLEnv",

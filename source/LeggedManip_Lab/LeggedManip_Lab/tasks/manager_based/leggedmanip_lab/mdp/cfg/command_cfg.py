@@ -72,6 +72,34 @@ class UniformTCPBodyPoseCommandCfg(UniformPoseCommandCfg):
 
     replay_ratio: float = 0.0
 
+    region_boxes: object = None
+    """Optional list of ``Ranges``-style dicts sampled as a mixture instead of ``ranges``.
+
+    Used by the Stage 4.15 full workspace: low / mid / transition / high regions have
+    different feasible X/Y and attitude ranges, so merging them into one outer rectangle
+    would sample unreachable or unsafe targets. Each draw first picks a region with the
+    probability in ``region_ratios`` and then samples the six axes inside that region; the
+    axes stay independent within the chosen region.
+    """
+
+    region_ratios: object = None
+    """Mixture weights for ``region_boxes`` (same length; normalised on use)."""
+
+    target_pool_path: str | None = None
+    """Path to an ``.npz`` with a ``targets`` array (``N x 6``: x, y, z, roll, pitch, yaw).
+
+    Preferred over ``target_pool`` because a path is YAML-safe when the runner dumps the env
+    config; the term loads and caches the array on first use.
+    """
+
+    target_pool: object = None
+    """Optional ``N x 6`` array of pre-validated targets: ``x, y, z, roll, pitch, yaw``.
+
+    When set, every resample draws a row from this pool instead of sampling the boxes. The
+    pool is built offline with continuous IK from the authored posture, so it cannot contain
+    a target the arm cannot reach; its region composition encodes the sampling ratios.
+    """
+
     stage_boxes: object = None
     """``list[dict]`` of the curriculum stages, in order; see ``scripts/ranger_cr10/workspace_limits.py``."""
 

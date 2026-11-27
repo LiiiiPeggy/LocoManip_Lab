@@ -938,3 +938,33 @@ gripper base and the lidar are **not closed**, so their containment is unknown r
   detection and criteria (2026-11-22).** Both entry points import it; the refactor was verified by
   re-running the single-view smoke and matching the pre-refactor first-frame `du/dv` bit for bit
   (3.172441). Edit the shared module rather than either script when changing geometry.
+- **MuJoCo deploy defaults come from the config's `defaults` block, not module globals
+  (2026-11-26).** `ranger_cr10_deploy.py` loads `arm_default_q`, `tcp_default_pos` and
+  `tcp_default_quat` once and passes them to the physical reset, `RangerPolicyObs`, the
+  action target, the keyboard controller and the initial command; `RangerPolicyObs` takes
+  `arm_default` and `ee_command_from_offset` takes the TCP pair. The Stage 4.14 preview had
+  imported `ranger_policy` under a second module name, so its monkeypatch reached neither
+  the deploy's action offset nor the observation's `joint_pos`; measured high-target error
+  fell from 110.4 mm / 8.04 deg to 12.4 mm / 3.46 deg after the fix. Never patch these
+  globals; add a `defaults` block to a preview config instead.
+- **TCP Y = 0 is not reachable with the required tool attitude (2026-11-26).** Continuous
+  IK from the Stage 4.14 pose stops at q1's 0.94 upper limit with a 0.20 m residual at Y=0;
+  a 64-restart global solve still leaves 33.9 mm / 0.0137 rad, and tool-roll variants
+  +-30/45/60/90 deg do not help. Y=-0.05 reaches with only 0.013 rad slack; the Stage 4.15
+  default is **Y=-0.065** (`STAGE415_DEFAULT_Q`, TCP 0.6998/-0.065/0.4727, 0.126 rad slack,
+  24.8 mm fine clearance). Do not "fix" this by changing X/Z or lowering the attitude
+  requirement.
+- **The Stage 4.15 full workspace is a four-region mixture plus a validated pool
+  (2026-11-26).** Raw boxes reach 9/12 low, 10/12 mid, 11/12 transition, 12/12 high by
+  continuous IK; the unreachable corners are at the attitude extremes and the low-Z edge,
+  and no reachable target failed the 15 mm fine check. `full_target_pool.npz` holds 1600
+  reachable targets at 320/480/320/480 (20/30/20/30); the command term samples the pool via
+  `target_pool_path` (YAML-safe). Regenerate the pool whenever the default or the region
+  boxes change; the raw boxes remain only as the sampling envelope and documentation.
+- **`safe_z_table.json` is only valid in the 4.10 default frame (2026-11-26).** Its
+  `default_tcp_b` is (0.8998, -0.0999, 0.3727) and its x/y columns are offsets from that
+  pose; `KeyboardTeleopConfig` now has `use_z_table` and the Stage 4.14/4.15 preview configs
+  set it to false, using their profile's constant Z lower bound instead. Applied to the
+  Stage 4.15 centered default the stale table clamps Z to -0.076 m at neutral X/Y and blocks
+  the validated low band. If a non-4.10 profile needs a per-(x,y) floor, measure a new table
+  about that profile's default; do not reuse this one.

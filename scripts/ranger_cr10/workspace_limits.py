@@ -379,6 +379,66 @@ REPLAY_BOX_060 = _box(
 )
 
 
+# ---------------------------------------------------------------------------------------
+# Stage 4.15: the closest-to-center safe default and the full low/mid/transition/high box
+# ---------------------------------------------------------------------------------------
+# Y = 0 is kinematically infeasible with the required tool attitude: the continuous IK hits
+# the q1 upper limit (0.94) and still misses by 0.20 m; even a global solve leaves 3.4 cm.
+# The q1 limit is the binding constraint, not the arm's reach. -0.045 is the kinematic edge
+# (continuous solution at 1.1 mm residual, 0.000 rad slack); -0.05 reaches with 0.013 rad
+# slack. We take -0.065 (0.126 rad slack, 24.8 mm fine clearance at the pose and along the
+# lateral move), 3.5 cm more centred than the Stage 4.14 -0.0999 pose.
+STAGE415_DEFAULT_Q = (0.813893, 0.896194, -2.569049, -1.469314, -0.757107, 0.000329)
+STAGE415_DEFAULT_TCP_POS = (0.6998, -0.065, 0.4727)
+
+# Full workspace, offsets from the Stage 4.15 default. The low/mid X/Y/Z ranges *contain*
+# the original 4.10 *absolute* targets (old default + TARGET_BOX_410 re-expressed about the
+# new default gives X 0.05..0.60); the extra X 0.00..0.05 slice is added so the default
+# target (0,0,0) and its vicinity are inside the sampled region. The attitude subset is the
+# measured reachable one (roll +-30, pitch -20..+30, yaw +-30). The high region keeps the Stage 4.14 absolute high targets (Y -0.40..-0.20 in
+# the old frame -> -0.335..-0.135 about this default). The transition band fills the
+# +0.20..+0.40 gap. The ratios are the requested 20/30/20/30; the boxes are validated by
+# continuous IK + fine-mesh sampling, not merged into an outer rectangle.
+FULL_BOX_LOW = _box(
+    (0.00, 0.60), (-0.435, 0.065), (-0.40, -0.20),
+    (-math.radians(30), math.radians(30)),
+    (-math.radians(20), math.radians(30)),
+    (-math.radians(30), math.radians(30)),
+)
+FULL_BOX_MID = _box(
+    (0.00, 0.60), (-0.435, 0.065), (-0.20, 0.20),
+    (-math.radians(30), math.radians(30)),
+    (-math.radians(20), math.radians(30)),
+    (-math.radians(30), math.radians(30)),
+)
+FULL_BOX_TRANSITION = _box(
+    (0.00, 0.40), (-0.35, 0.00), (0.20, 0.40),
+    (-math.radians(30), math.radians(30)),
+    (-math.radians(30), math.radians(30)),
+    (-math.radians(15), math.radians(15)),
+)
+FULL_BOX_HIGH = _box(
+    (0.00, 0.20), (-0.335, -0.135), (0.40, 0.60),
+    (-math.radians(30), math.radians(30)),
+    (-math.radians(30), math.radians(30)),
+    (-math.radians(5), math.radians(15)),
+)
+FULL_REGIONS = (FULL_BOX_LOW, FULL_BOX_MID, FULL_BOX_TRANSITION, FULL_BOX_HIGH)
+FULL_REGION_NAMES = ("low", "mid", "transition", "high")
+FULL_REGION_RATIOS = (0.20, 0.30, 0.20, 0.30)
+# Bounding box for logging/keyboard only; the sampler uses the four regions, never this box.
+FULL_BOUNDS = _box(
+    (0.00, 0.60), (-0.435, 0.065), (-0.40, 0.60),
+    (-math.radians(30), math.radians(30)),
+    (-math.radians(30), math.radians(30)),
+    (-math.radians(30), math.radians(30)),
+)
+FULL_STAGE_BOXES = (FULL_BOUNDS,)
+FULL_STAGE_NAMES = ("stage0_full",)
+START_STAGE_FULL = 0
+KEYBOARD_PROFILES["4.15_full"] = FULL_BOUNDS
+
+
 def keyboard_box(profile: str | None = None):
     """The clamp box for one keyboard profile, defaulting to the deployed one."""
     name = profile or DEFAULT_KEYBOARD_PROFILE

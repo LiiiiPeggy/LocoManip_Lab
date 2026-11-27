@@ -270,16 +270,30 @@ def main() -> None:
     cfg = load_config(HERE / args.config)
     policy_path = args.policy or cfg["policy_path"]
 
+    # One source for the authored posture: the physical reset, the observation's joint
+    # offset, the action target offset, the keyboard TCP default and the initial command all
+    # read these values. A config without a `defaults` block keeps the 4.10 deployment pose.
+    defaults = cfg.get("defaults", {})
+    arm_default = np.asarray(defaults.get("arm_default_q", ARM_DEFAULT), dtype=np.float64)
+    tcp_default_pos = np.asarray(defaults.get("tcp_default_pos", TCP_DEFAULT_POS_B), dtype=np.float64)
+    tcp_default_quat = np.asarray(defaults.get("tcp_default_quat", TCP_DEFAULT_QUAT_B), dtype=np.float64)
+
     model = mujoco.MjModel.from_xml_path(cfg["scene_path"])
     model.opt.timestep = float(cfg["simulation_dt"])
     data = mujoco.MjData(model)
     mujoco.mj_resetDataKeyframe(model, data, model.key("home").id)
+    for i, value in enumerate(arm_default, 1):
+        jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, f"cr10_joint{i}")
+        aid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, f"cr10_joint{i}_pos")
+        data.qpos[model.jnt_qposadr[jid]] = value
+        if aid >= 0:
+            data.ctrl[aid] = value
     mujoco.mj_forward(model, data)
 
     decimation = int(cfg["control_decimation"])
     actor, kind = load_actor(policy_path, args.device)
 
-    obs_builder = RangerPolicyObs(model, data)
+    obs_builder = RangerPolicyObs(model, data, arm_default=arm_default)
     ee = EndEffector(model, data)
     chassis = ChassisAction()
 
@@ -301,14 +315,15 @@ def main() -> None:
 
     kcfg = cfg["keyboard"]
     kb = KeyboardTeleopController(
-        default_pos=TCP_DEFAULT_POS_B,
-        default_quat=TCP_DEFAULT_QUAT_B,
+        default_pos=tcp_default_pos,
+        default_quat=tcp_default_quat,
         cfg=KeyboardTeleopConfig(
             vx_max=kcfg["vx_max"],
             wz_max=kcfg["wz_max"],
             vel_rate=kcfg["vel_rate"],
             vel_return_rate=kcfg["vel_return_rate"],
             profile=kcfg.get("profile", "4.9"),
+            use_z_table=bool(kcfg.get("use_z_table", True)),
         ),
     )
 
@@ -333,7 +348,11 @@ def main() -> None:
 
     last_action = np.zeros(8)
     vx_eff, wz_eff = 0.0, 0.0
-    obs = obs_builder.reset(last_action, (vx_eff, wz_eff), ee_command_from_offset((0, 0, 0), (0, 0, 0)))
+    obs = obs_builder.reset(
+        last_action,
+        (vx_eff, wz_eff),
+        ee_command_from_offset((0, 0, 0), (0, 0, 0), tcp_default_pos, tcp_default_quat),
+    )
 
     physics_dt = float(model.opt.timestep)
     tick = 0
@@ -362,7 +381,7 @@ def main() -> None:
         base = chassis.apply(raw[:2])
         data.ctrl[steer_ids] = base["steering_target"]
         data.ctrl[wheel_ids] = base["wheel_speed_target"]
-        data.ctrl[arm_ids] = ARM_DEFAULT + ACTION_SCALE * raw[2:]
+        data.ctrl[arm_ids] = arm_default + ACTION_SCALE * raw[2:]
 
         for _ in range(decimation):
             mujoco.mj_step(model, data)

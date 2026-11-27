@@ -238,9 +238,19 @@ class KeyboardTeleopConfig:
     home_rate_scale: float = 1.0
     """the reset walk-back uses the ordinary rates times this"""
 
+    use_z_table: bool = True
+    """apply the measured 4.10 safe-Z table (``safe_z_table.json``) on top of the profile.
+
+    The table's ``default_tcp_b`` is the 4.10 TCP (0.8998, -0.0999, 0.3727) and its x/y
+    columns are offsets from that pose. It is therefore only valid for the 4.10 deployment;
+    a profile measured about a different default (Stage 4.14/4.15) must set this to False
+    and rely on its profile's constant Z lower bound, which those workspaces were validated
+    against with the fine mesh.
+    """
+
     def __post_init__(self) -> None:
         """Take the clamps from the selected profile, so a profile switch is one config line."""
-        self._z_table = _load_z_table()
+        self._z_table = _load_z_table() if self.use_z_table else None
         if _WS is None:
             return
         box = _WS.degrees(_WS.keyboard_box(self.profile))

@@ -1488,3 +1488,105 @@ Recorded because it misleads edits; neither item changes runtime behavior.
    `logs/rsl_rl/ranger_cr10_teleop_high/2026-11-23_22-53-10_high060_ft_10k_seed42/`. The final
    model is not the recommended one; the training seed count is one (42), so the three
    evaluation seeds are not independent training seeds.
+
+## Stage 4.15 — centered default, MuJoCo interface fix, full workspace (2026-11-26)
+
+**MuJoCo interface bug, found and fixed.** The Stage 4.14 preview imported `ranger_policy`
+as a top-level module and patched its globals, while the deploy imported the same file as
+`deploy_mujoco.ranger_cr10.ranger_policy`; the arm action target and the observation's
+`joint_pos` therefore used the old `ARM_DEFAULT` while the physical reset, keyboard and TCP
+command used the new pose. The deploy now reads one `defaults` block from its YAML
+(`arm_default_q`, `tcp_default_pos`, `tcp_default_quat`) and passes it to the physical reset,
+`RangerPolicyObs`, the action target, the keyboard controller and the initial command;
+`ee_command_from_offset` takes the TCP defaults explicitly. Measured at the Stage 4.14 pose
+with model_7000, Z+0.60/Pitch+30: **110.4 mm / 8.04 deg before, 12.4 mm / 3.46 deg after**.
+The default `config.yaml` has no `defaults` block, so the 4.10 deployment is unchanged.
+
+**Y = 0 is kinematically infeasible.** With the required attitude (gripper +X, TCP +Z along
+base +X, horizontal jaws) continuous IK from the Stage 4.14 pose stops at q1's 0.94 upper
+limit with a 0.20 m residual at Y=0; even a 64-restart global solve leaves 33.9 mm / 0.0137 rad
+and zero joint slack. Tool-roll variants about the approach axis (+-30/45/60/90 deg) also
+fail. The closest continuous candidate is Y=-0.05 m (1.3 mm residual, only 0.013 rad slack);
+Y=-0.06 reaches with 0.088 rad slack. **Selected: Y=-0.065 m**, 3.5 cm closer to the
+centreline than the Stage 4.14 -0.0999 m pose, with 0.126 rad minimum joint slack, Jacobian
+condition 36.2, and 24.82/24.96 mm fine clearance (mid/end of the lateral move; minimum pair
+Link4-Link6). New default q `[0.813893, 0.896194, -2.569049, -1.469314, -0.757107,
+0.000329]`, TCP `(0.6998, -0.065, 0.4727)`, attitude unchanged.
+
+**+0.60 m / Pitch+30 from the centred default passes the 15 mm fine margin.** Path to the
+preserved high-box target (0.8998, -0.1999, 1.0727) has a 24.80 mm minimum at 25 % of the
+path; the old route target (0.8998, -0.0999) has 16.47 mm at 50 % — no intersections on
+either path. The endpoint q for the old route is unchanged from Stage 4.14, confirming the
+new start does not change the high branch.
+
+**Four measured regions.** Low Z -0.40..-0.20, mid -0.20..+0.20, transition +0.20..+0.40,
+high +0.40..+0.60; low/mid keep the original 4.10 absolute X/Y targets re-expressed about the
+new default (X 0..0.60, Y -0.435..0.065, attitude roll +-30, pitch -20..+30, yaw +-30), the
+high region keeps the Stage 4.14 absolute high targets (Y -0.40..-0.20 -> offsets
+-0.335..-0.135). Random 12-per-region continuous-IK validation: reach 9/12 low, 10/12 mid,
+11/12 transition, 12/12 high; **no clearance failures among reachable targets** (min 21.56 mm).
+The unreachable corners are concentrated at the attitude extremes (yaw +-25..28 deg, roll
+-24 deg) and the low-Z edge. To keep them out of training, `build_full_target_pool.py`
+generates a 1600-row pool at 20/30/20/30 (320/480/320/480) from reachable targets only
+(position <= 3 mm, rotation <= 3 mrad, joint slack >= 0.05 rad); the command term samples this
+pool (`target_pool_path`). The raw-box reach rates and the unreachable samples are recorded,
+not hidden by an outer rectangle.
+
+**Stage 4.15 env and MuJoCo profile.** `RANGER-CR10-TELEOP-FULL` / `RangerCr10TeleopFullEnvCfg`
+(experiment `stage415_centered_full_10k_seed42`) fixes the reset joint scale at 1.0, removes
+the 70/30 high/replay split and the 4.8 reach table, and keeps 8-D action / 117-D observation /
+0.25 scale / rewards / PPO network. MuJoCo gets `4.15_full` (X 0..0.60, Y -0.435..0.065,
+Z -0.40..0.60, roll +-30, pitch +-30, yaw +-30) and `config_full.yaml`; R returns to the
+default and no longer jumps to +0.40. The profile sets `use_z_table: false`: the measured
+`safe_z_table.json` is in the 4.10 default frame (its `default_tcp_b` is 0.8998/-0.0999/
+0.3727), so applying it to the centered default is both out of frame and over-restrictive
+(it clamps Z to -0.076 at neutral X/Y). The constant profile lower bound -0.40 applies
+instead; the low band was validated by the pool's fine checks, not by the stale table.
+
+**Stage 4.15 env smoke and high-path validation passed; the 10k run is launched.** The
+pool-based `RANGER-CR10-TELEOP-FULL` smoke (8 envs, 320 command draws) matches the authored
+q/TCP, keeps the reset scale at 1.0, reports 8-D action / 117-D observation, draws all 320
+samples from the pool (fractions 23.8/29.4/20.6/26.3 % against the 20/30/20/30 pool) and has
+no NaN or termination in 20 zero-action steps. Isaac key path (centered default -> absolute
+0.8998/-0.1999/1.0727, Pitch+30): hold position error mean **11.97 mm** (max 16.06), rotation
+0.0148 rad, joint tracking 0.0086 rad, base drift 0.00004 mm, zero contacts/terminations.
+The 64-env 3-iteration PPO smoke from model_7000 is finite and improving (reward 7.52 ->
+16.91 -> 25.63; KL 3.95 -> 0.020 -> 0.016; LR 1e-5 after the first update; gradients finite).
+The 4096-env run started at 2026-11-26 21:42: **PID 984524**, run dir
+`logs/rsl_rl/stage415_centered_full_10k_seed42/2026-11-26_21-42-00_full_10k_seed42/`, 10,000
+iterations, seed 42, save every 250, weights-only from model_7000
+(SHA-256 `64b6972d4ff4abef12c82c926c02fdf6b063cb03b6dcd4a09a1a02e240ceb092`). First
+updates: KL 0.215 then 0.0094/0.0095, LR 1e-5 -> 2.25e-5 -> 3.375e-5, value loss 2.35-3.30,
+all parameters finite; iteration time 6.31 s, ETA ~17.7 h. Output
+`outputs/stage415/ppo_centered_full_10k_seed42/` (metrics JSONL, console, monitor, snapshots);
+the fixed-test/paper evaluation will run on the saved checkpoints once they exist.
+
+The 40 held-out evaluation targets are built (`outputs/stage415/heldout_targets.json`): 10 per
+region, fine-checked at the endpoint (overall minimum **24.78 mm**), each at least 2 cm from
+every training-pool position, so checkpoint selection and the final paper table are not
+evaluated on targets the policy trained on.
+
+**Independent read-only audit of the Stage 4.15 change set, and its fixes (2026-11-26).** A
+four-dimension audit (MuJoCo defaults, full-env sampling, launched-run configuration,
+pose/workspace artifacts) confirmed one real MuJoCo defect and three smaller issues; all were
+fixed without touching the training process:
+
+1. **The 4.15_full keyboard still applied the 4.10-frame `safe_z_table.json`** (its
+   `default_tcp_b` is 0.8998/-0.0999/0.3727, so the floor is evaluated at the wrong absolute
+   tool position). At neutral X/Y it clamped Z to **-0.076 m**, blocking the validated low
+   band. `KeyboardTeleopConfig` now has `use_z_table`; `config_full.yaml` and
+   `config_high060.yaml` set it to `false`, so the constant profile bound -0.40 applies.
+   Verified: `z_floor(0,0) = -0.40`, and the high demo reaches X+0.20/Y-0.25/Z+0.60/Pitch+30.
+2. The scripted high demo held X for 1.5 s (reaching +0.15) while its help promised +0.20;
+   the hold is now 2.0 s and the run reaches **X+0.20**.
+3. The run output had no config snapshot of the *untracked* env config/pool/scripts; a
+   552 KB `config_snapshot/` (env config, command term, runner cfg, `workspace_limits`,
+   pool builder + npz/json, preview/deploy config, held-out/smoke/Isaac artifacts, run
+   `params/`) is now stored under `outputs/stage415/ppo_centered_full_10k_seed42/`.
+4. The low/mid X comment claimed a pure 4.10 re-expression (X 0.05..0.60) while the box is
+   0.00..0.60 to contain the default; the comment now says the 0.00..0.05 slice is added for
+   the default/vicinity. No sampling or pool data changed.
+
+Training was unaffected by these MuJoCo/documentation fixes: at 22:35 it was at iteration
+**508**, with `model_250.pt` and `model_500.pt` saved (3 checkpoints in the SHA manifest),
+KL 0.0088, LR 5.06e-5, no severe monitor event; ETA ~16.4 h.

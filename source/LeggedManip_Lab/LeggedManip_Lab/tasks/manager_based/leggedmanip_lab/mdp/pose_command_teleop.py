@@ -226,8 +226,38 @@ class UniformTCPBodyPoseCommand(UniformBodyPoseCommand):
         else:
             replay = torch.zeros(n, dtype=torch.bool, device=self.device)
 
-        offset_pos = _uniform_axes(n, (rng.pos_x, rng.pos_y, rng.pos_z), self.device)
-        euler = _uniform_axes(n, (rng.roll, rng.pitch, rng.yaw), self.device)
+        target_pool = getattr(self.cfg, "target_pool", None)
+        region_boxes = getattr(self.cfg, "region_boxes", None)
+        region_ratios = getattr(self.cfg, "region_ratios", None)
+        if getattr(self.cfg, "target_pool_path", None):
+            if getattr(self, "_target_pool_cache", None) is None:
+                import numpy as np
+
+                self._target_pool_cache = np.load(self.cfg.target_pool_path)["targets"]
+            target_pool = self._target_pool_cache
+        if target_pool is not None:
+            pool = torch.as_tensor(target_pool, device=self.device, dtype=torch.float32)
+            choice = torch.randint(0, pool.shape[0], (n,), device=self.device)
+            offset_pos = pool[choice, :3]
+            euler = pool[choice, 3:]
+        elif region_boxes:
+            ratios = torch.tensor(region_ratios or [1.0] * len(region_boxes), device=self.device, dtype=torch.float32)
+            ratios = ratios / ratios.sum()
+            choice = torch.multinomial(ratios, n, replacement=True)
+            offset_pos = torch.zeros(n, 3, device=self.device)
+            euler = torch.zeros(n, 3, device=self.device)
+            for index, box in enumerate(region_boxes):
+                mask = choice == index
+                count = int(mask.sum().item())
+                if count == 0:
+                    continue
+                offset_pos[mask] = _uniform_axes(
+                    count, (box["pos_x"], box["pos_y"], box["pos_z"]), self.device
+                )
+                euler[mask] = _uniform_axes(count, (box["roll"], box["pitch"], box["yaw"]), self.device)
+        else:
+            offset_pos = _uniform_axes(n, (rng.pos_x, rng.pos_y, rng.pos_z), self.device)
+            euler = _uniform_axes(n, (rng.roll, rng.pitch, rng.yaw), self.device)
         if replay.any():
             rr = self.cfg.replay_ranges
             k = int(replay.sum())

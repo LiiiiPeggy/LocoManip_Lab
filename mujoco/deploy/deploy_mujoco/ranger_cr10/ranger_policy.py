@@ -254,8 +254,13 @@ class RangerPolicyObs:
         "base_lin_vel",
     )
 
-    def __init__(self, model, data) -> None:
+    def __init__(self, model, data, arm_default=None) -> None:
         import mujoco
+
+        # The 4.10 authored posture by default; the Stage 4.14/4.15 configs pass their own
+        # so the observation's joint offset and the deploy's action offset are the same
+        # number, taken from one config rather than from two module globals.
+        self.arm_default = np.asarray(ARM_DEFAULT if arm_default is None else arm_default, dtype=np.float64)
 
         self.m = model
         self.d = data
@@ -299,7 +304,7 @@ class RangerPolicyObs:
         return dict(
             base_ang_vel=np.asarray(ang_vel),
             projected_gravity=gravity,
-            joint_pos=q - ARM_DEFAULT,
+            joint_pos=q - self.arm_default,
             joint_vel=dq,
             actions=np.asarray(last_action, dtype=np.float64),
             velocity_commands=np.array([vel_cmd[0], 0.0, vel_cmd[1]]),
@@ -337,8 +342,13 @@ class RangerPolicyObs:
 class EndEffector:
     """TCP pose relative to ``base_link``, from the MuJoCo forward kinematics."""
 
-    def __init__(self, model, data) -> None:
+    def __init__(self, model, data, arm_default=None) -> None:
         import mujoco
+
+        # The 4.10 authored posture by default; the Stage 4.14/4.15 configs pass their own
+        # so the observation's joint offset and the deploy's action offset are the same
+        # number, taken from one config rather than from two module globals.
+        self.arm_default = np.asarray(ARM_DEFAULT if arm_default is None else arm_default, dtype=np.float64)
 
         self.m, self.d = model, data
         self.base_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "base_link")
@@ -363,11 +373,13 @@ class EndEffector:
         return float(np.linalg.norm(pos - cmd7[:3])), orientation_error(quat, cmd7[3:])
 
 
-def ee_command_from_offset(offset_pos, offset_rpy):
+def ee_command_from_offset(offset_pos, offset_rpy, tcp_pos=None, tcp_quat=None):
     """Chassis-relative target from an offset, composed exactly as the env samples one."""
-    pos = TCP_DEFAULT_POS_B + np.asarray(offset_pos, dtype=np.float64)
+    base_pos = TCP_DEFAULT_POS_B if tcp_pos is None else np.asarray(tcp_pos, dtype=np.float64)
+    base_quat = TCP_DEFAULT_QUAT_B if tcp_quat is None else np.asarray(tcp_quat, dtype=np.float64)
+    pos = base_pos + np.asarray(offset_pos, dtype=np.float64)
     offset_quat = quat_from_euler_xyz(*offset_rpy)
-    quat = quat_mul(offset_quat, TCP_DEFAULT_QUAT_B)
+    quat = quat_mul(offset_quat, base_quat)
     return np.concatenate([pos, quat])
 
 

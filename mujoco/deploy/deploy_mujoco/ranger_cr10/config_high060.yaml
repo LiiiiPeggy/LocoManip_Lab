@@ -25,6 +25,15 @@
 policy_path: "{CURRENT_ROOT_DIR}/logs/rsl_rl/ranger_cr10_teleop_high/2026-11-23_22-53-10_high060_ft_10k_seed42/model_7000.pt"
 scene_path: "{CURRENT_ROOT_DIR}/mujoco/robots/ranger_cr10/scene.xml"
 
+# Stage 4.14 default pose: pull-back 0.20 m, lift 0.10 m, attitude unchanged. The deploy
+# reads all five consumers from this one block (physical reset, observation joint offset,
+# action target offset, keyboard TCP default, initial command), so the preview cannot mix
+# new and old defaults through two module names again.
+defaults:
+  arm_default_q: [0.554909, 0.814325, -2.553816, -1.402567, -1.016091, 0.000153]
+  tcp_default_pos: [0.6998, -0.0999, 0.4727]
+  tcp_default_quat: [0.499873, 0.500027, 0.500173, 0.499927]
+
 simulation_dt: 0.005
 control_decimation: 20
 
@@ -46,6 +55,9 @@ keyboard:
   # The high box the policy was trained on: X 0.00..+0.20, Y -0.30..-0.10,
   # Z +0.40..+0.60, Roll +-30, Pitch +-30, Yaw -5..+15 (offsets from the new default).
   profile: "4.14_high"
+  # The 4.10-frame safe-Z table does not apply to this default; the high Z lower bound masks
+  # it anyway, but do not run an out-of-frame safety table.
+  use_z_table: false
 
 viewer: true
 status_fps: 5.0

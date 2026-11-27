@@ -1,0 +1,46 @@
+{
+ "default_q": [
+  0.813893,
+  0.896194,
+  -2.569049,
+  -1.469314,
+  -0.757107,
+  0.000329
+ ],
+ "default_tcp": [
+  0.6997813321115244,
+  -0.06499996143417248,
+  0.4726838447144582
+ ],
+ "counts": {
+  "low": 320,
+  "mid": 480,
+  "transition": 320,
+  "high": 480
+ },
+ "min_slack_rad": 0.05,
+ "acceptance": {
+  "low": {
+   "accepted": 320,
+   "attempts": 432,
+   "ratio": 0.7407407407407407
+  },
+  "mid": {
+   "accepted": 480,
+   "attempts": 651,
+   "ratio": 0.7373271889400922
+  },
+  "transition": {
+   "accepted": 320,
+   "attempts": 357,
+   "ratio": 0.896358543417367
+  },
+  "high": {
+   "accepted": 480,
+   "attempts": 480,
+   "ratio": 1.0
+  }
+ },
+ "pool_size": 1600,
+ "out": "/home/ubuntu/locomani/LocoManip_Lab/scripts/ranger_cr10/full_target_pool.npz"
+}
