@@ -1,0 +1,65 @@
+# Copyright (c) 2025-2026, Junjie Zhu.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Stage 4.15 best-candidate preview: model_9000 on the centered default pose, in MuJoCo.
+# This is a *preview* config; the default config.yaml (4.10 deployment, model_9999) is
+# untouched and remains the deployment configuration.
+#
+# The new default pose, TCP, keyboard clamps and the policy's action/observation default
+# offset are applied by `scripts/ranger_cr10/preview_high_mujoco.py`; the only numbers here
+# are the checkpoint and the high keyboard profile.
+
+# Validation-selected Stage 4.15 checkpoint, archived beside this repository's other
+# published policies. model_7000.pt is the high-precision alternative; model_9999.pt is
+# kept for provenance but loses Z+0.60/Pitch+30 (5.6%).
+policy_path: "{CURRENT_ROOT_DIR}/models/ranger_cr10/stage415/model_9000.pt"
+scene_path: "{CURRENT_ROOT_DIR}/mujoco/robots/ranger_cr10/scene.xml"
+
+# Stage 4.15 centered default: TCP y = -0.065 m (Y=0 is kinematically infeasible; see workspace_limits). The deploy
+# reads all five consumers from this one block (physical reset, observation joint offset,
+# action target offset, keyboard TCP default, initial command), so the preview cannot mix
+# new and old defaults through two module names again.
+defaults:
+  arm_default_q: [0.813893, 0.896194, -2.569049, -1.469314, -0.757107, 0.000329]
+  tcp_default_pos: [0.6998, -0.065, 0.4727]
+  tcp_default_quat: [0.499873, 0.500027, 0.500173, 0.499927]
+
+simulation_dt: 0.005
+control_decimation: 20
+
+# The training environment has no deployment zero-velocity filter; the default config's
+# filter is kept here so the preview matches the deployment pipeline. Use --no-filter to see
+# the raw policy.
+filter:
+  enabled: true
+  vx_deadband: 0.02
+  wz_deadband: 0.02
+  lock_output: true
+  hysteresis: 0.0
+
+keyboard:
+  vx_max: 0.5
+  wz_max: 0.5
+  vel_rate: 0.5
+  vel_return_rate: 1.0
+  # The high box the policy was trained on: X 0.00..+0.20, Y -0.30..-0.10,
+  # Z +0.40..+0.60, Roll +-30, Pitch +-30, Yaw -5..+15 (offsets from the new default).
+  profile: "4.15_full"
+  # The measured safe-Z table is in the 4.10 default frame; this profile and the Stage 4.15
+  # workspace were validated about the centered default, so use the constant Z lower bound.
+  use_z_table: false
+  region_aware: true
+
+viewer: true
+status_fps: 5.0

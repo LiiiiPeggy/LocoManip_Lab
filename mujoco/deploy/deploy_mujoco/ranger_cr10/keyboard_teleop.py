@@ -238,6 +238,17 @@ class KeyboardTeleopConfig:
     home_rate_scale: float = 1.0
     """the reset walk-back uses the ordinary rates times this"""
 
+    region_aware: bool = False
+    """clamp X/Y/rpy to the validated Stage 4.15 region that contains the current Z.
+
+    The full profile's outer box is the union of four regions with different X/Y and
+    attitude envelopes; sampling their union would let the operator command combinations no
+    region validated. With this flag, X/Y/rpy are clamped to the current region and a Z move
+    that would enter a region whose envelope does not contain the current X/Y/rpy is blocked
+    at the boundary (never snapped), so transitions stay continuous and the operator is
+    forced to move into the next envelope first. Requires ``workspace_limits.FULL_REGIONS``.
+    """
+
     use_z_table: bool = True
     """apply the measured 4.10 safe-Z table (``safe_z_table.json``) on top of the profile.
 
@@ -251,6 +262,7 @@ class KeyboardTeleopConfig:
     def __post_init__(self) -> None:
         """Take the clamps from the selected profile, so a profile switch is one config line."""
         self._z_table = _load_z_table() if self.use_z_table else None
+        self._regions = tuple(_WS.FULL_REGIONS) if (self.region_aware and _WS is not None) else None
         if _WS is None:
             return
         box = _WS.degrees(_WS.keyboard_box(self.profile))
@@ -447,15 +459,56 @@ class KeyboardTeleopController:
             with self._lock:
                 self._velocity[axis] = val
 
+    def _region_at(self, z: float):
+        """Index of the validated region containing ``z`` (nearest edge outside the range)."""
+        if not self.cfg._regions:
+            return None
+        for index, box in enumerate(self.cfg._regions):
+            lo, hi = box["pos_z"]
+            if lo - 1e-9 <= z <= hi + 1e-9:
+                return index
+        return 0 if z < self.cfg._regions[0]["pos_z"][0] else len(self.cfg._regions) - 1
+
+    def _inside_region(self, index, x, y, rpy) -> bool:
+        box = self.cfg._regions[index]
+        tol = 1e-9
+        return (
+            box["pos_x"][0] - tol <= x <= box["pos_x"][1] + tol
+            and box["pos_y"][0] - tol <= y <= box["pos_y"][1] + tol
+            and box["roll"][0] - tol <= rpy[0] <= box["roll"][1] + tol
+            and box["pitch"][0] - tol <= rpy[1] <= box["pitch"][1] + tol
+            and box["yaw"][0] - tol <= rpy[2] <= box["yaw"][1] + tol
+        )
+
     def _update_position(self, keys: frozenset, dt: float) -> None:
         cfg = self.cfg
+        self._region_blocked = False
         for ch, (sign, axis) in POSITION_KEYS.items():
             if ch not in keys or self._homing:
                 continue
-            lo, hi = cfg.pos_limits[axis]
             with self._lock:
                 val = self._pos_offset[axis]
-                self._pos_offset[axis] = max(lo, min(hi, val + sign * cfg.pos_rate * dt))
+                candidate = val + sign * cfg.pos_rate * dt
+                if axis == 2 and self.cfg._regions:
+                    current = self._region_at(val)
+                    target = self._region_at(candidate)
+                    x, y = self._pos_offset[0], self._pos_offset[1]
+                    rpy = tuple(self._rpy_offset)
+                    if target != current and not self._inside_region(target, x, y, rpy):
+                        # Do not jump or snap: stop at the boundary until X/Y/rpy enter the
+                        # next region's envelope, then the same key continues through it.
+                        edge = self.cfg._regions[current]["pos_z"][1 if sign > 0 else 0]
+                        candidate = edge
+                        self._region_blocked = True
+                    else:
+                        lo, hi = self.cfg._regions[target]["pos_z"]
+                        candidate = max(lo, min(hi, candidate))
+                lo, hi = cfg.pos_limits[axis]
+                self._pos_offset[axis] = max(lo, min(hi, candidate))
+                if axis in (0, 1) and self.cfg._regions:
+                    region = self._region_at(self._pos_offset[2])
+                    lo_r, hi_r = self.cfg._regions[region][("pos_x", "pos_y")[axis]]
+                    self._pos_offset[axis] = max(lo_r, min(hi_r, self._pos_offset[axis]))
         # stage 4.10: the lower Z bound depends on where the tool is (see `z_floor`), so it is
         # enforced here rather than by the constant box above. Raised at the key rate, not
         # instantly: moving X/Y can make the current Z unsafe, and snapping up would be a step
@@ -487,7 +540,12 @@ class KeyboardTeleopController:
                 if self._homing:
                     continue
                 lo, hi = (math.radians(v) for v in cfg.ori_limits_deg[axis])
-                self._rpy_offset[axis] = max(lo, min(hi, self._rpy_offset[axis] + sign * step))
+                value = self._rpy_offset[axis] + sign * step
+                if self.cfg._regions:
+                    region = self._region_at(self._pos_offset[2])
+                    lo_r, hi_r = self.cfg._regions[region][("roll", "pitch", "yaw")[axis]]
+                    lo, hi = max(lo, lo_r), min(hi, hi_r)
+                self._rpy_offset[axis] = max(lo, min(hi, value))
 
     def _update_home_trigger(self, keys: frozenset) -> None:
         """R starts a walk back to neutral and zeroes the velocity on the spot.

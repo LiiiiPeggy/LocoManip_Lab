@@ -1,0 +1,144 @@
+{
+ "stage": "4.15",
+ "branch": "rangercr10-teleop",
+ "task": "RANGER-CR10-TELEOP-FULL",
+ "run_dir": "logs/rsl_rl/stage415_centered_full_10k_seed42/2026-11-26_21-42-00_full_10k_seed42",
+ "published_dir": "models/ranger_cr10/stage415",
+ "files": [
+  {
+   "file": "model_9000.pt",
+   "role": "recommended",
+   "iteration": 9000,
+   "sha256": "999531dabdc67c96e5c37526671ca3b80242c105a41cb4e8496dd3f9aef56c94",
+   "size_bytes": 5125429
+  },
+  {
+   "file": "model_7000.pt",
+   "role": "alternative",
+   "iteration": 7000,
+   "sha256": "58da1481b0531a642168ade1c17d9d8e38aca0b503ea4211c7e5ec95f6c9adeb",
+   "size_bytes": 5125429
+  },
+  {
+   "file": "model_9999.pt",
+   "role": "final_not_recommended",
+   "iteration": 9999,
+   "sha256": "568d84b8e0aa9537492949d1f4bf644fcfc268ad40deae6fea0e7bdac9e8e7ba",
+   "size_bytes": 5125429
+  }
+ ],
+ "params": {
+  "agent": "params/agent.yaml",
+  "env": "params/env.yaml"
+ },
+ "defaults": {
+  "joint_q": [
+   0.813893,
+   0.896194,
+   -2.569049,
+   -1.469314,
+   -0.757107,
+   0.000329
+  ],
+  "tcp_pos_b": [
+   0.6998,
+   -0.065,
+   0.4727
+  ],
+  "tcp_quat_wxyz": [
+   0.499873,
+   0.500027,
+   0.500173,
+   0.499927
+  ]
+ },
+ "interface": {
+  "observation_dim": 117,
+  "action_dim": 8,
+  "action_scale": 0.25,
+  "control_hz": 10,
+  "physics_hz": 200,
+  "actor": "MLP 117-512-256-128-8 ELU Gaussian, no obs normalization"
+ },
+ "training": {
+  "num_envs": 4096,
+  "new_iterations": 10000,
+  "seed": 42,
+  "save_interval": 250,
+  "initial_learning_rate": 0.0001,
+  "load_weights_only_from_stage414": "model_7000",
+  "wall_seconds": 61928,
+  "checkpoints": 41,
+  "severe_events": 0,
+  "target_pool": "1,600 rows, 320/480/320/480 low/mid/transition/high"
+ },
+ "evaluation": {
+  "protocol": "fixed absolute TCP targets, 3 seeds, 10 settle + 30 measure; held-out 40 targets; 6 s steady for the selected model",
+  "heldout": {
+   "7000": {
+    "success50_5": 0.639,
+    "success30_2": 0.231,
+    "pos_mm": 58.8,
+    "rot_deg": 6.32,
+    "high_60_50_5": 0.833
+   },
+   "8000": {
+    "success50_5": 0.625,
+    "success30_2": 0.26,
+    "pos_mm": 58.5,
+    "rot_deg": 6.25,
+    "high_60_50_5": 0.067
+   },
+   "9000": {
+    "success50_5": 0.621,
+    "success30_2": 0.188,
+    "pos_mm": 58.7,
+    "rot_deg": 6.49,
+    "high_60_50_5": 0.811
+   },
+   "9999": {
+    "success50_5": 0.647,
+    "success30_2": 0.232,
+    "pos_mm": 57.9,
+    "rot_deg": 6.13,
+    "high_60_50_5": 0.056
+   }
+  },
+  "fine_trajectory_model_9000": {
+   "samples": 1692,
+   "intersections": 0,
+   "below_15mm": 0,
+   "min_mm": 24.77,
+   "min_pair": "Link4-Link6"
+  },
+  "fine_pool": {
+   "reachable": 1600,
+   "intersections": 1,
+   "below_15mm": 3,
+   "min_mm": 0.0,
+   "main_pair": "Link3-Link5"
+  },
+  "default_hold_model_9000": {
+   "success50_5": 0.0,
+   "pos_mm": 89,
+   "tcp_y_from_centerline_mm": -140.0,
+   "tool_z_dot_base_x": 0.9975
+  }
+ },
+ "recommended": {
+  "file": "model_9000.pt",
+  "reason": "validation-selected, balanced score 0.1844, high_60 81.1%; actual trajectories fine-safe (min 24.77 mm)"
+ },
+ "limitations": [
+  "default hold fails (89 mm, 0% at 50 mm/5\u00b0) because the finite training pool lacked the exact default/centreline",
+  "training rollout 93.7% vs 31.6% selection / 62.1% held-out (finite-pool overfit)",
+  "strict 30 mm/2\u00b0 held-out 18.8% (orientation 6-9\u00b0)",
+  "Z+0.60/Pitch+30 lost at 8000/9999 (6.7/5.6%)",
+  "training pool contains 1 intersection and 3 <15 mm targets (not modified after training)"
+ ],
+ "storage": {
+  "git": "regular Git objects via models/**/*.pt -filter in .gitattributes; check-added-large-files excludes ^models/",
+  "max_file_bytes": 5125429,
+  "github_per_file_limit_bytes": 104857600
+ }
+}

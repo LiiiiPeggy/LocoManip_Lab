@@ -1590,3 +1590,63 @@ fixed without touching the training process:
 Training was unaffected by these MuJoCo/documentation fixes: at 22:35 it was at iteration
 **508**, with `model_250.pt` and `model_500.pt` saved (3 checkpoints in the SHA manifest),
 KL 0.0088, LR 5.06e-5, no severe monitor event; ETA ~16.4 h.
+
+**Stage 4.15 fixed evaluation, model selection and MuJoCo test (2026-11-27).** The 10k run
+finished in 61,928 s with 41 checkpoints and no severe event (final rollout: reward 183.8,
+success 93.7%, position 48.4 mm, orientation 6.72°, collision 0.29%). The fixed evaluation
+used a 4-per-region **selection set** (18 targets, independent of training pool and held-out),
+3 seeds and the 30-step Stage 4.14 protocol, plus a 6 s steady hold and a 40-target held-out
+set. Results (stepwise 50 mm/5°): model_0 0%, 250 10.3%, 1000 22.8%, 2000 25.8%, 4000 30.4%,
+6000 32.3%, 7000 29.3%, 8000 31.6%, 9000 31.6%, **9999 36.7%**. The final model is **not**
+recommended: its high_60/pitch30 success collapses to **5.6%** (8000: 6.7%), against 81-83%
+at 4000/6000/7000/9000. **model_9000 is the validation-selected checkpoint**
+(balanced score 0.1844 with high_60 81.1%); model_7000 is the closest alternative
+(balanced 0.1726, high_60 83.3%, held-out 63.9% vs 9000 62.1%). On the held-out set the
+checkpoints are close: 9000 62.1%/18.8%, 7000 63.9%/23.1%, 8000 62.5%/26.0%, 9999
+64.7%/23.2% (50/5 and 30/2 stepwise) — so 9999's better average does not recover the
+high_60 capability.
+
+The independent-target generalisation gap is large: training rollout 93.7% versus 31.6% on
+the selection targets and 62.1% on the held-out targets at model_9000. The **default target
+is not held**: 0% at 50 mm/5° for every checkpoint; model_9000 steady default error
+**89 mm**, actual TCP y **-140 mm** from the centreline (authored -65 mm), tool +Z·base +X
+0.9975. The training pool contains no exact default/centreline target, so this is a data
+coverage failure, not a tracking transient. Strict 30 mm/2° success at 9000 is 5.3%
+(selection), 18.8% (held-out) and 6.3% (6 s steady), limited by the 6-11° orientation error.
+
+MuJoCo 4.15_full keyboard (config_full_best.yaml, model_9000) works end to end with
+region-aware clamps and `use_z_table=false`: default hold 88 mm, six X/Y/Z directions
+10-16 mm, rotations ~18 mm, Z+0.60 15 mm, Z+0.60/Pitch+30 7.7 mm, R returns the target to 0,
+chassis+arm together 0.38 m/s, low region 69 mm. Frames/contact sheet and
+`outputs/stage415/mujoco_best/mujoco_full_test.csv` are saved. The default hold limitation is
+the policy's, not the keyboard's.
+
+Paper data: `outputs/stage415/paper_data/` (fig01-10 PNG/PDF/SVG, workspace_layers.csv) and
+the evaluation CSVs/raw JSONL under `outputs/stage415/ppo_centered_full_10k_seed42/`. The
+fine-mesh validation of the 1600-target pool and of the model_9000 fixed trajectories is
+running; its results will be appended when it finishes.
+
+**Fine-mesh check of the model_9000 fixed trajectories passed (2026-11-27).**
+`check_eval_fine.py` re-queried Link2-base, Link3-Link5 and Link4-Link6 at every 5th step of
+the selection (30-step), 6 s steady (60-step) and held-out trajectories: 1,692 samples,
+3 seeds × 6 categories, **0 intersections, 0 samples below 15 mm, minimum 24.77 mm**
+(Link4-Link6; default 24.78, high_60/pitch30 24.77, low 24.77, transition 24.77). This is a
+sampled trajectory check, not a continuous-time proof. The full 1,600-target pool validation
+(2 samples per target) is still running; no pool-wide fine-safety claim is made until it
+finishes.
+
+**Full 1,600-target pool fine validation completed (2026-11-27).** `validate_full_target_pool.py`
+re-solved every pool row and checked Link2-base, Link3-Link5 and Link4-Link6 at the path
+midpoint and the endpoint: 1,600/1,600 kinematically reachable, **1 intersecting (0.06 %)**,
+**3 below 15 mm (0.19 %)**, the other 1,597 with a minimum of 21.6 mm. All three violations
+are **endpoint Link3-Link5** at pitch ~26-27° near the low x/z edge:
+transition (0.035, -0.011, 0.200; 22.4/26.9/-12.9°) intersects at 0.0 mm;
+transition (0.090, -0.009, 0.341; 8.1/25.6/-1.0°) 11.22 mm;
+mid (0.070, 0.041, 0.125; 2.7/26.9/-7.0°) 13.03 mm. The worst midpoint is 17.32 mm
+(Link3-Link5); every midpoint is >=15 mm. The pool and the completed training are not
+modified; the three rows are listed in `outputs/stage415/pool_fine_violations.csv` for the
+next training's fine filter. Continuous IK plus a 0.05 rad slack filter was therefore **not
+sufficient** as a safety screen; a fine endpoint check must be part of pool construction.
+The selected policy's actual trajectories were checked separately: 1,692 samples, 0
+intersections, 0 below 15 mm, minimum 24.77 mm — sampled every 5 steps, not a continuous-time
+proof.

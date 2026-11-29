@@ -58,6 +58,7 @@ keyboard:
   # The measured safe-Z table is in the 4.10 default frame; this profile and the Stage 4.15
   # workspace were validated about the centered default, so use the constant Z lower bound.
   use_z_table: false
+  region_aware: true
 
 viewer: true
 status_fps: 5.0

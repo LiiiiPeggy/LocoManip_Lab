@@ -22,7 +22,8 @@ repos:
         # apply to those paths.
         exclude: >-
           ^rangerboxcr10lidar_description/meshes/|
-          ^source/LeggedManip_Lab/LeggedManip_Lab/assets/ranger_cr10/configuration/ranger_cr10_base\.usd$
+          ^source/LeggedManip_Lab/LeggedManip_Lab/assets/ranger_cr10/configuration/ranger_cr10_base\.usd$|
+          ^models/
       - id: check-yaml
       - id: check-merge-conflict
       - id: check-case-conflict

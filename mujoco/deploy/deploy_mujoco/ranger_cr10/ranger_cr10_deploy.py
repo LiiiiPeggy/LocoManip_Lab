@@ -324,6 +324,7 @@ def main() -> None:
             vel_return_rate=kcfg["vel_return_rate"],
             profile=kcfg.get("profile", "4.9"),
             use_z_table=bool(kcfg.get("use_z_table", True)),
+            region_aware=bool(kcfg.get("region_aware", False)),
         ),
     )
 

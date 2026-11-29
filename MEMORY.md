@@ -968,3 +968,23 @@ gripper base and the lidar are **not closed**, so their containment is unknown r
   Stage 4.15 centered default the stale table clamps Z to -0.076 m at neutral X/Y and blocks
   the validated low band. If a non-4.10 profile needs a per-(x,y) floor, measure a new table
   about that profile's default; do not reuse this one.
+- **The Stage 4.15 checkpoint ranking must include the Z+0.60/Pitch+30 target, not only the
+  four-region average (2026-11-27).** model_9999 has the best held-out average (64.7% at
+  50 mm/5°) but high_60 collapses to 5.6% (8000: 6.7%), while 4000/6000/7000/9000 stay at
+  80-83%. The validation-selected checkpoint is **model_9000**; model_7000 is the closest
+  alternative and is slightly better on the 40-target held-out set. Do not select on the
+  region average alone.
+- **A finite target pool can pass training rollout and fail independent targets
+  (2026-11-27).** Stage 4.15's 1600-row pool gave 93.7% training success but 31.6% on the
+  independent selection set and 62.1% on the held-out set at model_9000; the exact default
+  (0,0,0) was never sampled, so it is not held (89 mm, 0% at 50 mm/5°). Before the next
+  training, sample the default/centreline and use a denser or continuous target distribution
+  rather than only a finite pool.
+- **Continuous IK plus a joint-slack filter is not a fine-collision screen (2026-11-27).**
+  The Stage 4.15 1,600-row pool was fully reachable and cleared 0.05 rad of joint slack, but
+  a fine endpoint check found **1 intersecting and 3 targets below 15 mm** (all endpoint
+  Link3-Link5, pitch 26-27° near the low x/z edge; worst 0.0 mm). The completed training and
+  the pool were left unchanged; the violations are in
+  `outputs/stage415/pool_fine_violations.csv`. Any future pool builder must run the fine
+  endpoint check before the pool is used. The selected policy's own fixed trajectories were
+  clean (min 24.77 mm, 1,692 samples), but that does not clear the training distribution.
