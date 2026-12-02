@@ -1,6 +1,6 @@
 # PROGRESS.md — Current Project State
 
-Last updated: 2026-11-29. This file is the current snapshot only; detailed ended experiments
+Last updated: 2026-12-02. This file is the current snapshot only; detailed ended experiments
 and their evidence are in [PROCESS.md](PROCESS.md), [docs/plans/teleop_plan.md](docs/plans/teleop_plan.md)
 and the frozen pre-cleanup records
 [PROGRESS_ARCHIVE_2026-11-29.md](docs/plans/PROGRESS_ARCHIVE_2026-11-29.md) /
@@ -11,13 +11,15 @@ and the frozen pre-cleanup records
 | item | value |
 |---|---|
 | branch | `rangercr10-teleop` |
-| last pushed commit | `ca00dc77068af77e551eb635dc2fa09d4b7d5b55` |
-| tag | `v4.15-full-workspace` (annotated, pushed) |
-| published policy | `models/ranger_cr10/stage415/model_9000.pt` (**recommended**) |
-| alternative | `models/ranger_cr10/stage415/model_7000.pt` (strict tracking / high_60) |
-| not recommended | `model_9999.pt` (held-out average best, high_60 collapsed) |
-| current working tree | Stage 4.16 precision run (uncommitted; no commit/push) |
-| Stage 4.16 | **training launched 2026-11-29 23:15**, 20,000 iterations in progress |
+| Stage 4.15 tag | `v4.15-full-workspace` (annotated, pushed) |
+| published policy | `models/ranger_cr10/stage415/model_9000.pt` (tagged Stage 4.15) |
+| Stage 4.16/4.17 archive commit | `303bd4afd89dbbf584163cf83611437797c7070a` (pushed) |
+| latest experimental policy | `models/ranger_cr10/stage416/model_18000.pt` (not a new tag) |
+| alternative | Stage 4.15 `model_7000.pt` (strict tracking) |
+| not recommended | Stage 4.16 `model_19999.pt` (final, high_60 less stable) |
+| current working tree | clean except `M agx` and untracked `check_stage417_sampling.py` / large USD assets |
+| Stage 4.16 | completed 2026-12-01; results below |
+| Stage 4.17 | four 500-iteration ablations completed; fixed evaluation/report pending |
 
 Stage 4.15 is a full low/mid/transition/high end-effector policy on the centered default
 pose. Y=0 is kinematically infeasible; the selected default is TCP
