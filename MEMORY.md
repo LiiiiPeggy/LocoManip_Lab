@@ -163,3 +163,12 @@ of copying stage history here.
   ~10-20 % there. Stage 4.17 tests orientation weight -6 (B) and fine weight 1.5 (C) as
   separate single-variable ablations; full training must not change them together with the
   pool/reset again.
+
+- **Stage 4.17 ablations did not find a free full-workspace win (2026-12-02).** A (exact
+  default + zero-base sampling: 20% default, 50% standing) preserved selection/high_60 but
+  default stayed 96.5 mm/0%; B (orientation -4 -> -6) improved orientation 8.42 -> 7.01° but
+  position worsened 67.5 -> 78.2 mm; C (fine weight 0.5 -> 1.5) improved default 101.9 ->
+  74.1 mm but collapsed high_60 to 3.3%. Sampling alone is insufficient; the fine reward
+  weight helps the default only when applied globally, at the cost of high/far targets. Next
+  training should use a localised default/fine curriculum or separate default-hold mechanism,
+  not a global fine-weight increase.

@@ -213,12 +213,23 @@ Training (not to be started this round; recipe preserved):
   ~10-20% there. Orientation is linear `-4*angle` (constant -4/rad). B uses -6, C uses a
   fine weight 1.5 (triples small-error gradient), A uses default_ratio 0.20 + standing 0.50
   (joint default+zero 10% of resamples).
-- **Ablations completed** (1024 envs, 500 iterations, seed 42, weights-only from model_18000,
-  checkpoints 0/250/500). Final training rollout: control pos 59.5 mm/rot 5.92/success 94.1%;
-  A 60.8/4.97/86.9%; B 60.8/5.21/91.4%; C 65.0/6.62/89.6%. Fixed 0/250/500 selection and
-  default/high_60 evaluation is running; no arm is selected yet. Training logs are in
-  `outputs/stage417/ablations/` and run dirs under
-  `logs/rsl_rl/stage417_ablations/`; these are short ablations, not a new large training.
+- **Ablations completed** (1024 envs, 500 iterations = model_499, seed 42, weights-only from
+  model_18000). Fixed evaluation at 0/250/499 on the 16-target selection set + default/high_60
+  specials:
+
+| arm | sel 50/5 | sel 30/2 | pos | rot | default pos | high_60 | high_60 50/5 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| model_18000 (init) | 38.1% | 10.3% | 67.5 mm | 8.42° | 101.9 mm | 79.8 mm | 84.4% |
+| Control (499) | 32.8% | 10.5% | 77.3 mm | 8.26° | 92.0 mm | 94.6 mm | 80.0% |
+| A default sampling | **38.0%** | 10.7% | **68.7 mm** | 8.50° | 96.5 mm | 86.4 mm | 82.2% |
+| B orientation -6 | **38.6%** | **11.0%** | 78.2 mm | **7.01°** | 98.7 mm | 93.2 mm | 82.2% |
+| C fine 1.5 | 23.3% | 0.6% | 84.8 mm | 8.44° | **74.1 mm** | 102.2 mm | **3.3%** |
+
+  No arm is a stable full-workspace improvement over Control: A keeps the selection set and
+  high_60 but default is still 96.5 mm/0%; B improves orientation only and loses position;
+  C improves default position but destroys high_60 (3.3%). Default sampling alone is not the
+  missing mechanism. The initial model_18000 remains the best overall checkpoint; the next
+  step needs a localised default/fine mechanism, not another global reward weight.
 
 ## Technical debt
 
