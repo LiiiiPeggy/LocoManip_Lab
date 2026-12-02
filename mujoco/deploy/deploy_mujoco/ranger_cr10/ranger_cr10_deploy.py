@@ -208,12 +208,25 @@ class ViewerFocusGuard:
 def build_script(name: str) -> list[tuple[float, str, str]]:
     """A canned key timeline, so the whole teleop path can be exercised headless.
 
-    It is the sequence the acceptance test describes: drive forward, stop, move the tool
-    along X, tilt it, turn the chassis, then reset. ``--headless --script demo`` runs it
-    once and the status lines show each command taking effect.
+    ``demo`` is the acceptance sequence (drive forward, move the tool, tilt, turn, reset,
+    lower). ``high`` is the Stage 4.15 full-workspace sequence: raise Z, extend X, move Y
+    toward the high region, then six Pitch+ presses. Both are run by
+    ``--headless --script <name>`` and show each command in the status line.
     """
+    if name == "high":
+        events = [
+            # Move Y into the high region first: the region-aware clamp stops a Z move at
+            # the transition/high boundary while Y is still outside -0.335..-0.135. This
+            # ordering is what lets the demo actually reach Z+0.60.
+            (0.0, "press", "l"), (2.5, "release", "l"),
+            (2.6, "press", "u"), (9.1, "release", "u"),
+            (9.2, "press", "i"), (11.2, "release", "i"),
+        ]
+        for k in range(6):
+            events += [(11.4 + k * 0.4, "press", "4"), (11.6 + k * 0.4, "release", "4")]
+        return events
     if name != "demo":
-        raise SystemExit(f"unknown script '{name}' (only 'demo')")
+        raise SystemExit(f"unknown script '{name}' (only 'demo' or 'high')")
     return [
         (1.0, "press", "w"),
         (3.0, "release", "w"),
@@ -248,7 +261,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--no-filter", dest="filter", action="store_false", help="force the filter off")
     ap.add_argument("--headless", action="store_true", help="no viewer window (for timing / CI)")
     ap.add_argument("--duration", type=float, default=0.0, help="seconds of sim time; 0 = run until closed")
-    ap.add_argument("--script", default=None, help="inject a canned key timeline (only 'demo')")
+    ap.add_argument("--script", default=None, help="canned key timeline: 'demo' or 'high'")
     ap.add_argument(
         "--viewer-keys",
         action="store_true",

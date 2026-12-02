@@ -12,7 +12,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Stage 4.7: one description of the end-effector workspace, shared by both sides.
+"""One description of the end-effector workspace, shared by the Isaac task and MuJoCo.
+
+Current Stage 4.15 uses ``STAGE415_DEFAULT_Q`` / ``STAGE415_DEFAULT_TCP_POS``, the
+``FULL_BOX_*`` regions, ``FULL_REGION_RATIOS`` and the ``4.15_full`` keyboard profile. The
+boxes before the "CURRENT Stage 4.15" section are frozen Stage 4.7-4.14 definitions kept for
+archived configs, evaluations and their reproducibility; do not delete them when adding a
+new stage, but do not treat them as the current workspace either.
+
+The original Stage 4.7 note:
+
 
 The Isaac Lab task and the MuJoCo deployment used to carry the six limits twice -- the training
 box in ``teleop_env_cfg.py`` and the keyboard clamps in ``keyboard_teleop.py`` -- and the only
@@ -380,7 +389,9 @@ REPLAY_BOX_060 = _box(
 
 
 # ---------------------------------------------------------------------------------------
-# Stage 4.15: the closest-to-center safe default and the full low/mid/transition/high box
+# CURRENT STAGE 4.15: the closest-to-center safe default and the full workspace.
+# Everything above this header is historical (Stage 4.7-4.14), retained for archived
+# configs and evaluation scripts.
 # ---------------------------------------------------------------------------------------
 # Y = 0 is kinematically infeasible with the required tool attitude: the continuous IK hits
 # the q1 upper limit (0.94) and still misses by 0.20 m; even a global solve leaves 3.4 cm.

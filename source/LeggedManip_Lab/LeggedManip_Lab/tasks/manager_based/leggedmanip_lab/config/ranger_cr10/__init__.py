@@ -91,6 +91,34 @@ gym.register(
     },
 )
 
+# Stage 4.16: precision run on the Stage 4.15 workspace with the screened default-heavy pool.
+gym.register(
+    id="RANGER-CR10-TELEOP-PRECISION",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.teleop_precision_env_cfg:RangerCr10TeleopPrecisionEnvCfg",
+        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:RangerCr10TeleopPrecisionPPORunnerCfg",
+    },
+)
+
+# Stage 4.17 short ablations: control, default sampling, orientation reward, fine reward.
+for _suffix, _cls in (
+    ("CONTROL", "Stage417ControlEnvCfg"),
+    ("A-DEFAULT", "Stage417ADefaultEnvCfg"),
+    ("B-ORIENTATION", "Stage417BOrientationEnvCfg"),
+    ("C-FINE", "Stage417CFineEnvCfg"),
+):
+    gym.register(
+        id=f"RANGER-CR10-TELEOP-S417-{_suffix}",
+        entry_point="isaaclab.envs:ManagerBasedRLEnv",
+        disable_env_checker=True,
+        kwargs={
+            "env_cfg_entry_point": f"{__name__}.teleop_stage417_env_cfg:{_cls}",
+            "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:RangerCr10TeleopStage417PPORunnerCfg",
+        },
+    )
+
 gym.register(
     id="RANGER-CR10-TELEOP-WBC-Play",
     entry_point="isaaclab.envs:ManagerBasedRLEnv",

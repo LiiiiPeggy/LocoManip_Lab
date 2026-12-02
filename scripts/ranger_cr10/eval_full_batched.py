@@ -42,6 +42,8 @@ from isaaclab.app import AppLauncher
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--run-dir", required=True)
+ap.add_argument("--env", choices=("full", "precision"), default="full",
+                help="full = Stage 4.15 env (soft limit 0.9); precision = Stage 4.16 env (soft=hard)")
 ap.add_argument("--out", default="outputs/stage415/ppo_centered_full_10k_seed42")
 ap.add_argument("--plan", default="outputs/stage415/selection_targets.json")
 ap.add_argument("--tag", default="selection")
@@ -60,9 +62,16 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 import yaml  # noqa: E402
 
-from LeggedManip_Lab.tasks.manager_based.leggedmanip_lab.config.ranger_cr10.teleop_full_env_cfg import (  # noqa: E402
-    RangerCr10TeleopFullEnvCfg,
-)
+if args.env == "precision":
+    from LeggedManip_Lab.tasks.manager_based.leggedmanip_lab.config.ranger_cr10.teleop_precision_env_cfg import (  # noqa: E402
+        RangerCr10TeleopPrecisionEnvCfg as EvalEnvCfg,
+    )
+    EVAL_TASK = "RANGER-CR10-TELEOP-PRECISION"
+else:
+    from LeggedManip_Lab.tasks.manager_based.leggedmanip_lab.config.ranger_cr10.teleop_full_env_cfg import (  # noqa: E402
+        RangerCr10TeleopFullEnvCfg as EvalEnvCfg,
+    )
+    EVAL_TASK = "RANGER-CR10-TELEOP-FULL"
 from LeggedManip_Lab.tasks.manager_based.leggedmanip_lab.mdp.tcp import (  # noqa: E402
     TCP_ANCHOR_BODY,
     tcp_pose_b,
@@ -72,26 +81,13 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "ranger_cr10"))
 import teleop_kinematics as tk  # noqa: E402
 import workspace_limits as ws  # noqa: E402
+from eval_common import load_plan, pose_error  # noqa: E402
 
 Q0 = np.asarray(ws.STAGE415_DEFAULT_Q)
 P0 = np.asarray(ws.STAGE415_DEFAULT_TCP_POS)
 R0 = tk.fk(Q0)[:3, :3]
 
-PLAN_JSON = Path(args.plan)
-if not PLAN_JSON.is_absolute():
-    PLAN_JSON = Path(ROOT) / PLAN_JSON
-PLAN = []
-for entry in json.loads(PLAN_JSON.read_text())["targets"]:
-    if "dx" in entry:
-        dx, dy, dz = entry["dx"], entry["dy"], entry["dz"]
-        roll, pitch, yaw = entry["roll_deg"], entry["pitch_deg"], entry["yaw_deg"]
-    else:
-        dx, dy, dz = entry["offset"]
-        roll, pitch, yaw = entry["rpy_deg"]
-    category = entry.get("category", entry.get("region"))
-    if category is None:
-        raise KeyError(f"plan entry has neither 'category' nor 'region': {entry}")
-    PLAN.append((category, float(dx), float(dy), float(dz), float(roll), float(pitch), float(yaw)))
+PLAN = load_plan(args.plan, Path(ROOT))
 if args.max_targets:
     PLAN = PLAN[: args.max_targets]
 
@@ -100,7 +96,7 @@ EPISODES = [(category, dx, dy, dz, roll, pitch, yaw, seed) for category, dx, dy,
 N = len(EPISODES)
 SEED_POSES = {42: (0.0, 0.0, 0.0), 43: (0.15, -0.08, 0.25), 44: (-0.15, 0.08, -0.25)}
 
-cfg = RangerCr10TeleopFullEnvCfg()
+cfg = EvalEnvCfg()
 cfg.scene.num_envs = N
 cfg.scene.env_spacing = 4.0
 cfg.observations.policy.enable_corruption = False
@@ -113,7 +109,7 @@ cfg.commands.base_velocity.limit_ranges.ang_vel_z = (0.0, 0.0)
 cfg.commands.base_velocity.curriculum_enabled = False
 
 torch.manual_seed(42)
-env = gym.make("RANGER-CR10-TELEOP-FULL", cfg=cfg)
+env = gym.make(EVAL_TASK, cfg=cfg)
 u = env.unwrapped
 
 from isaaclab_rl.rsl_rl import RslRlVecEnvWrapper  # noqa: E402
@@ -193,18 +189,17 @@ for ckpt in checkpoints:
         for i in range(N):
             target = target_pos[i].detach().cpu().numpy()
             actual = tcp_b[i].detach().cpu().numpy()
-            R_actual = tk.quat_to_R(tcp_q[i].detach().cpu().numpy())
-            R_target = tk.quat_to_R(target_quat[i].detach().cpu().numpy())
-            rot = tk.log_R(R_target.T @ R_actual)
-            pos_vec = actual - target
-            succ50 = bool(np.linalg.norm(pos_vec) < 0.05 and np.linalg.norm(rot) < np.radians(5.0))
-            succ30 = bool(np.linalg.norm(pos_vec) < 0.03 and np.linalg.norm(rot) < np.radians(2.0))
+            pos_vec, rot, pos_mm, rot_deg = pose_error(
+                target, target_quat[i].detach().cpu().numpy(), actual, tcp_q[i].detach().cpu().numpy()
+            )
+            succ50 = bool(pos_mm < 50.0 and rot_deg < 5.0)
+            succ30 = bool(pos_mm < 30.0 and rot_deg < 2.0)
             contacts = 0
             if forces is not None and non_wheel:
                 contacts = int((torch.linalg.norm(forces[i, non_wheel], dim=-1) > 100.0).sum().item())
             rec = records[i]
-            rec["pos"].append(float(np.linalg.norm(pos_vec) * 1000.0))
-            rec["rot"].append(float(np.degrees(np.linalg.norm(rot))))
+            rec["pos"].append(pos_mm)
+            rec["rot"].append(rot_deg)
             rec["succ50"].append(succ50)
             rec["succ30"].append(succ30)
             rec["contacts"] += contacts
@@ -221,7 +216,7 @@ for ckpt in checkpoints:
                 "pos_vec_mm": (pos_vec * 1000.0).tolist(),
                 "pos_err_mm": float(np.linalg.norm(pos_vec) * 1000.0),
                 "rot_vec_deg": (np.degrees(rot)).tolist(),
-                "rot_err_deg": float(np.degrees(np.linalg.norm(rot))),
+                "rot_err_deg": rot_deg,
                 "success50_5": succ50,
                 "success30_2": succ30,
                 "q": [float(v) for v in robot.data.joint_pos[i, arm_ids]],

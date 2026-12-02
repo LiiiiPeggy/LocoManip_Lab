@@ -85,6 +85,14 @@ class UniformTCPBodyPoseCommandCfg(UniformPoseCommandCfg):
     region_ratios: object = None
     """Mixture weights for ``region_boxes`` (same length; normalised on use)."""
 
+    default_ratio: float = 0.0
+    """fraction of resamples forced to the exact authored default (Stage 4.17 ablation A).
+
+    Zero by default, so historical envs are unchanged. The default q/TCP and quaternion are
+    already the command's default; this only overrides the sampled offset/euler for the chosen
+    envs. It is a sampling change, not a reward change.
+    """
+
     target_pool_path: str | None = None
     """Path to an ``.npz`` with a ``targets`` array (``N x 6``: x, y, z, roll, pitch, yaw).
 

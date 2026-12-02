@@ -709,3 +709,47 @@ the candidate is retained as an experiment, and the recommendation is to stop an
 model_9999 rather than replace deployment. A future run should change one variable (the actual
 adaptive LR or the safety-term weight) as a separate short comparison; this round did not
 auto-extend or tune.
+
+## Memory-document cleanup (2026-11-29)
+
+PROGRESS.md had grown to 1,652 lines and MEMORY.md to 990, so both were exceeding their
+roles. The verbatim pre-cleanup files are frozen at
+`docs/plans/PROGRESS_ARCHIVE_2026-11-29.md` and `docs/plans/MEMORY_ARCHIVE_2026-11-29.md`;
+the current PROGRESS.md is a short state snapshot and MEMORY.md is the durable-contract list.
+No historical evidence was deleted. The runtime/tool index is
+`docs/plans/RUNTIME_AND_TOOLS.md`.
+
+
+## Stage 4.16: why the default pose was 89 mm off
+
+The Stage 4.15 default q1 is 0.813893 rad. The USD's hard q1 limit is 0.94, matching the
+URDF and MuJoCo, but its explicit soft limit is 0.697. With
+`soft_joint_pos_limit_factor=0.9`, `reset_joints_by_scale(1.0)` clamped q1 at reset to
+0.697; the reset TCP was 53.5 mm from the authored target. The MuJoCo deployment starts at
+0.8139, so training and deployment began from different poses. MuJoCo FK matches the target
+to 0.025 mm, and a zero-action hold sags only 8 mm, so this was not a TCP transform or a
+gravity problem. The exact default was also absent from the finite target pool, so the actor
+at the default observation emitted a large action. Stage 4.16 fixes the reset limit in its
+own env with `soft_joint_pos_limit_factor=1.0` (verified q1=0.813893) and adds a 160-row
+default neighbourhood to the screened pool; rewards and the network are unchanged.
+
+## Stage 4.16: 20k precision run result
+
+The run completed 20,000 new iterations in 129,275 s with 81 checkpoints. The reset-limit
+fix and the 160-row default quota improved held-out metrics against Stage 4.15 in the same
+precision env, but did not meet the absolute precision targets: default hold stayed around
+95-102 mm, full-space position 60.9 mm, orientation 6.17°, 50/5 58.8%, 30/2 18.0%. The
+high_60 capability was retained at 84.4% for model_18000 after dipping at 10000/15000. The
+default problem is therefore not just reset clamping or coverage count; it needs a different
+training mechanism. model_18000 is selected over the final model_19999.
+
+## Stage 4.17: default-pose audit and short ablations
+
+The Stage 4.16 q1 action report mixed the initial action (-2.08, delta -0.5206) with the
+final 30-step action (-2.668, delta -0.6671); the final target 0.1468 matches the measured
+q 0.14686 and there is no action clipping. The exact default + zero-base joint event was
+only 0.014% of Stage 4.16 resamples, so the 160 default rows did not provide the joint
+task. Stationary reward analysis showed the coarse position kernel has only ~0.9 reward/m
+at 10 mm; orientation is linear -4/rad. Four 500-iteration, 1024-env ablations from
+model_18000 were run: control, A (default_ratio 0.2 + standing 0.5), B (orientation -6),
+C (fine weight 1.5). All completed; fixed 0/250/500 evaluation is the next gate.

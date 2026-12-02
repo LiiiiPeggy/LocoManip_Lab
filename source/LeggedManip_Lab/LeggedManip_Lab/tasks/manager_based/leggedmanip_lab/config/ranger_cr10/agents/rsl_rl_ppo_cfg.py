@@ -144,6 +144,27 @@ class RangerCr10TeleopFullPPORunnerCfg(RangerCr10TeleopPPORunnerCfg):
         self.algorithm.learning_rate = 1e-4
 
 
+# Stage 4.16: 20k precision run on the screened pool and the reset-limit-aligned env.
+@configclass
+class RangerCr10TeleopPrecisionPPORunnerCfg(RangerCr10TeleopFullPPORunnerCfg):
+    experiment_name = "stage416_precision_20k_seed42"
+    max_iterations = 20000
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        # The fully trained Stage 4.15 policy is the initializer; keep the same 1e-4
+        # stability setting and network. No reward/network change in this run.
+        self.algorithm.learning_rate = 1e-4
+
+
+# Stage 4.17 short single-variable ablations, same runner for all four arms.
+@configclass
+class RangerCr10TeleopStage417PPORunnerCfg(RangerCr10TeleopPrecisionPPORunnerCfg):
+    experiment_name = "stage417_ablations"
+    max_iterations = 500
+    save_interval = 250
+
+
 # Flat -- fixed-base baseline (the chassis is braked).
 @configclass
 class RangerCr10FlatPPORunnerCfg(RslRlOnPolicyRunnerCfg):

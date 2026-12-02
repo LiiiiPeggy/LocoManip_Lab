@@ -264,6 +264,13 @@ class UniformTCPBodyPoseCommand(UniformBodyPoseCommand):
             offset_pos[replay] = _uniform_axes(k, (rr.pos_x, rr.pos_y, rr.pos_z), self.device)
             euler[replay] = _uniform_axes(k, (rr.roll, rr.pitch, rr.yaw), self.device)
 
+        default_ratio = float(getattr(self.cfg, "default_ratio", 0.0))
+        if default_ratio > 0.0:
+            forced = torch.rand(n, device=self.device) < default_ratio
+            if forced.any():
+                offset_pos[forced] = 0.0
+                euler[forced] = 0.0
+
         self.pose_command_b[env_ids, :3] = default_pos + offset_pos
         offset_quat = quat_from_euler_xyz(euler[:, 0], euler[:, 1], euler[:, 2])
         self.pose_command_b[env_ids, 3:] = quat_mul(offset_quat, default_quat)

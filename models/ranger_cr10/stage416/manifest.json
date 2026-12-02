@@ -1,0 +1,92 @@
+{
+ "stage": "4.16",
+ "branch": "rangercr10-teleop",
+ "task": "RANGER-CR10-TELEOP-PRECISION",
+ "run_dir": "logs/rsl_rl/stage416_precision_20k_seed42/2026-11-29_23-15-04_precision_20k_seed42",
+ "published_dir": "models/ranger_cr10/stage416",
+ "file": "model_18000.pt",
+ "iteration": 18000,
+ "sha256": "58d468a99a581696e99e3caf02121230148998dfd4bd72ee3f0e3cc2a8883cdc",
+ "size_bytes": 5125504,
+ "initial_checkpoint": "models/ranger_cr10/stage415/model_9000.pt",
+ "initial_checkpoint_sha256": "999531dabdc67c96e5c37526671ca3b80242c105a41cb4e8496dd3f9aef56c94",
+ "defaults": {
+  "joint_q": [
+   0.813893,
+   0.896194,
+   -2.569049,
+   -1.469314,
+   -0.757107,
+   0.000329
+  ],
+  "tcp_pos_b": [
+   0.6998,
+   -0.065,
+   0.4727
+  ],
+  "tcp_quat_wxyz": [
+   0.499873,
+   0.500027,
+   0.500173,
+   0.499927
+  ]
+ },
+ "interface": {
+  "observation_dim": 117,
+  "action_dim": 8,
+  "action_scale": 0.25,
+  "control_hz": 10,
+  "physics_hz": 200,
+  "actor": "MLP 117-512-256-128-8 ELU Gaussian, no obs normalization",
+  "soft_joint_pos_limit_factor": 1.0
+ },
+ "selection": {
+  "targets": 16,
+  "success50_5": 0.380556,
+  "success30_2": 0.102778,
+  "pos_mm": 67.514,
+  "rot_deg": 8.423,
+  "high_60_pitch30_success50_5": 0.844444,
+  "default_pos_mm": 101.9,
+  "default_success50_5": 0.0
+ },
+ "heldout": {
+  "targets": 40,
+  "success50_5": 0.588333,
+  "success30_2": 0.179722,
+  "pos_mm": 60.903,
+  "rot_deg": 6.166
+ },
+ "steady_6s": {
+  "selection_success50_5": 0.4375,
+  "selection_success30_2": 0.125,
+  "selection_pos_mm": 38.141,
+  "selection_rot_deg": 6.895,
+  "default_pos_mm": 96.839,
+  "default_rot_deg": 2.711,
+  "high_60_success50_5": 1.0,
+  "high_60_pos_mm": 34.38
+ },
+ "fine_trajectory": {
+  "samples": 1692,
+  "intersections": 0,
+  "below_15mm": 0,
+  "min_mm": 24.77,
+  "min_pair": "Link4-Link6"
+ },
+ "mujoco": {
+  "default_pos_mm": 95.5,
+  "default_rot_deg": 2.61,
+  "high_pitch30_mm": 14.47,
+  "low_mm": 63.71,
+  "chassis_arm_mm": 55.64
+ },
+ "recommended": true,
+ "alternative": "model_16000 (strict 30/2), not archived here",
+ "limitations": [
+  "default hold 95-102 mm / 0% at 50 mm/5\u00b0",
+  "full-space position 60.9 mm, orientation 6.17\u00b0",
+  "50/5 58.8%, 30/2 18.0% on held-out; stage targets not met",
+  "high_60 retained 84.4%; non-monotonic across checkpoints"
+ ]
+}

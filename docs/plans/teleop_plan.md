@@ -6830,3 +6830,33 @@ yaw −30° 凸包接触、yaw +30° 只剩 1.0 mm。因此高位盒按实测收
 产物：`outputs/stage414_high/high_reach_080.json`、`high_hold_ik.json`、
 `high_hold_policy.json`、`high_env_smoke.json`；脚本 `check_high_reach_080.py`、
 `check_high_hold_isaac.py`、`check_high_env_smoke.py`。
+
+
+## Stage 4.16 — precision run (started 2026-11-29)
+
+- Diagnostic: Stage 4.15 default q1 0.813893 exceeds the Isaac soft limit 0.697 (hard/URDF
+  0.94); reset clamped q1, giving a 53.5 mm reset error. MuJoCo FK is exact; zero-action sag
+  8 mm; the rest is missing default coverage. Stage 4.16 env sets
+  `soft_joint_pos_limit_factor=1.0`; reset q verified.
+- Pool: 1,760 rows = 1,597 Stage 4.15 fine-safe rows + 3 replacements + 160 default-neighbourhood
+  rows; 3 Stage 4.15 failures excluded; all new rows fine >=15 mm; SHA in
+  `outputs/stage416/target_pool/full_target_pool_stage416.json`.
+- Run: `RANGER-CR10-TELEOP-PRECISION`, `stage416_precision_20k_seed42`, 4096 envs, seed 42,
+  20,000 new iterations, weights-only from Stage 4.15 model_9000, save every 250. Rewards,
+  network, 117D/8D and action scale unchanged.
+- Fixed evaluation and model selection are post-training; the selection/held-out sets are
+  independent of the pool.
+
+## Stage 4.17 — default-pose diagnosis and ablations (2026-12-02)
+
+- q1 report corrected: initial action -2.08/delta -0.5206 vs final action -2.668/delta
+  -0.6671 (target 0.1468, measured q 0.14686); no clipping.
+- soft factor 1.0 changes all joints' soft limits to hard; reset q1 0.813893; q1 hard margin
+  0.126 rad.
+- exact default 1/1760, default 160/1760, standing 0.25 -> joint exact default+zero 0.014%
+  of resamples (0.047% episodes); default+zero 2.27% (7.4% episodes).
+- reward: coarse position 4.5 exp(-(d/0.3162)^2), fine 0.5 exp(-(d/0.10)^2), orientation
+  -4*angle; coarse saturates (0.9/m at 10 mm), fine adds 10-20%, orientation linear.
+- four 500-iteration ablations (1024 envs, model_18000, seed 42): control, A
+  default_ratio 0.2 + standing 0.5, B orientation -6, C fine 1.5; fixed evaluation at
+  0/250/500 pending final ranking.
