@@ -752,4 +752,6 @@ only 0.014% of Stage 4.16 resamples, so the 160 default rows did not provide the
 task. Stationary reward analysis showed the coarse position kernel has only ~0.9 reward/m
 at 10 mm; orientation is linear -4/rad. Four 500-iteration, 1024-env ablations from
 model_18000 were run: control, A (default_ratio 0.2 + standing 0.5), B (orientation -6),
-C (fine weight 1.5). All completed; fixed 0/250/500 evaluation is the next gate.
+C (fine weight 1.5). All completed; fixed 0/250/499 results are in PROGRESS.md. The next
+gate is Stage 4.18 Gate 0: a stable weights-only resume whose first-update KL is <0.2 and
+whose fixed selection/high_60 metrics do not collapse; no reward change before it passes.

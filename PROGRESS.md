@@ -1,6 +1,6 @@
 # PROGRESS.md — Current Project State
 
-Last updated: 2026-12-02. This file is the current snapshot only; detailed ended experiments
+Last updated: 2026-12-05. This file is the current snapshot only; detailed ended experiments
 and their evidence are in [PROCESS.md](PROCESS.md), [docs/plans/teleop_plan.md](docs/plans/teleop_plan.md)
 and the frozen pre-cleanup records
 [PROGRESS_ARCHIVE_2026-11-29.md](docs/plans/PROGRESS_ARCHIVE_2026-11-29.md) /
@@ -13,13 +13,15 @@ and the frozen pre-cleanup records
 | branch | `rangercr10-teleop` |
 | Stage 4.15 tag | `v4.15-full-workspace` (annotated, pushed) |
 | published policy | `models/ranger_cr10/stage415/model_9000.pt` (tagged Stage 4.15) |
-| Stage 4.16/4.17 archive commit | `303bd4afd89dbbf584163cf83611437797c7070a` (pushed) |
+| Stage 4.16/4.17 code archive | `303bd4afd89dbbf584163cf83611437797c7070a` (pushed) |
+| Stage 4.17 results commit | `85cfa5ed3ebb34a9d545d09ffe967113d7ef886d` (pushed) |
 | latest experimental policy | `models/ranger_cr10/stage416/model_18000.pt` (not a new tag) |
 | alternative | Stage 4.15 `model_7000.pt` (strict tracking) |
 | not recommended | Stage 4.16 `model_19999.pt` (final, high_60 less stable) |
 | current working tree | clean except `M agx` and untracked `check_stage417_sampling.py` / large USD assets |
 | Stage 4.16 | completed 2026-12-01; results below |
-| Stage 4.17 | four 500-iteration ablations completed; fixed evaluation/report pending |
+| Stage 4.17 | four 500-iteration ablations and fixed evaluation completed; results below |
+| Stage 4.18 | Gate 0 stable-resume check is next; no long training started |
 
 Stage 4.15 is a full low/mid/transition/high end-effector policy on the centered default
 pose. Y=0 is kinematically infeasible; the selected default is TCP
@@ -60,10 +62,10 @@ pose. Y=0 is kinematically infeasible; the selected default is TCP
   high 14.5 mm, low 63.7 mm, six directions 8–18 mm, chassis+arm 55.6 mm/0.39 m/s.
 - **Paper data**: `outputs/stage416/paper_data/` fig01–fig10 PNG/PDF/SVG;
   `outputs/stage416/ppo_precision_20k_seed42/` raw CSV/JSONL, manifest, fine JSON.
-- Not committed/pushed. Stage 4.15 released weights/tag, 4.10 deployment and `M agx`
-  untouched.
+- Committed/pushed in `303bd4a` / `85cfa5e`. Stage 4.15 released weights/tag, 4.10
+  deployment and `M agx` untouched.
 
-## Current performance (model_9000, fixed protocol)## Current performance (model_9000, fixed protocol)
+## Current performance (model_9000, fixed protocol)
 
 | metric | selection (18 targets) | 6 s steady | held-out (40 targets) |
 |---|---:|---:|---:|
@@ -155,9 +157,11 @@ Training (not to be started this round; recipe preserved):
   --load_weights_only --run_name <new_run>
 ```
 
-## Next steps (Stage 4.16)
+## Next steps (Stage 4.18)
 
-1. Dense/continuous target sampling with explicit default/centreline and boundaries; do not
+1. Gate 0: weights-only resume from model_18000 at a stable LR / 4096 envs, first-update
+   KL < 0.2 and no selection-set collapse; do not proceed to reward ablations otherwise.
+2. Dense/continuous target sampling with explicit default/centreline and boundaries; do not
    reuse only the finite 1,600-row pool.
 2. Fine endpoint check inside pool construction; exclude the three known unsafe rows.
 3. Improve orientation accuracy to raise strict 30/2 success.

@@ -60,6 +60,7 @@ world-frame variant is ``pose_command_world.py``.
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 import torch
@@ -147,6 +148,15 @@ class UniformTCPBodyPoseCommand(UniformBodyPoseCommand):
             self.metrics[f"clearance_sensor_{name}"] = torch.zeros(self.num_envs, device=self.device)
         self._success_sum = torch.zeros(self.num_envs, device=self.device)
         self._success_count = torch.zeros(self.num_envs, device=self.device)
+        # stricter, orientation-aware diagnostic metrics (logging only; no reward/curriculum)
+        self._success50_sum = torch.zeros(self.num_envs, device=self.device)
+        self._success50_count = torch.zeros(self.num_envs, device=self.device)
+        self._success30_sum = torch.zeros(self.num_envs, device=self.device)
+        self._success30_count = torch.zeros(self.num_envs, device=self.device)
+        self._steady50_hist = torch.zeros(self.num_envs, 10, device=self.device)
+        self._steady50_index = 0
+        for name in ("success50_5", "success30_2", "success50_5_rate", "success30_2_rate", "success50_5_steady"):
+            self.metrics[name] = torch.zeros(self.num_envs, device=self.device)
         # workspace curriculum state (stage 4.7); 0 is the box this task has always used
         self.success_ema = None
         self.stage_entered_step = 0
@@ -292,6 +302,11 @@ class UniformTCPBodyPoseCommand(UniformBodyPoseCommand):
         # a new target starts a new success measurement
         self._success_sum[env_ids] = 0.0
         self._success_count[env_ids] = 0.0
+        self._success50_sum[env_ids] = 0.0
+        self._success50_count[env_ids] = 0.0
+        self._success30_sum[env_ids] = 0.0
+        self._success30_count[env_ids] = 0.0
+        self._steady50_hist[env_ids] = 0.0
         self._reach_sum[env_ids] = 0.0
         self._reach_count[env_ids] = 0.0
 
@@ -317,6 +332,28 @@ class UniformTCPBodyPoseCommand(UniformBodyPoseCommand):
         self.metrics["success"] = success
         self._success_sum += success
         self._success_count += 1.0
+
+        # Logging-only diagnostics: the fixed-test criteria. These metrics are not read by
+        # any reward, termination or curriculum; the curriculum still uses `success_rate`.
+        success50 = (
+            (self.metrics["position_error"] < 0.05)
+            & (self.metrics["orientation_error"] < math.radians(5.0))
+        ).float()
+        success30 = (
+            (self.metrics["position_error"] < 0.03)
+            & (self.metrics["orientation_error"] < math.radians(2.0))
+        ).float()
+        self.metrics["success50_5"] = success50
+        self.metrics["success30_2"] = success30
+        self._success50_sum += success50
+        self._success50_count += 1.0
+        self._success30_sum += success30
+        self._success30_count += 1.0
+        self.metrics["success50_5_rate"] = self._success50_sum / self._success50_count.clamp(min=1.0)
+        self.metrics["success30_2_rate"] = self._success30_sum / self._success30_count.clamp(min=1.0)
+        self._steady50_hist[:, self._steady50_index] = success50
+        self._steady50_index = (self._steady50_index + 1) % 10
+        self.metrics["success50_5_steady"] = self._steady50_hist.mean(dim=1)
         # the same measurement restricted to targets the arm can actually hold
         reach = self.reachable.to(success.dtype)
         self._reach_sum += success * reach

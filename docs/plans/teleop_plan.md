@@ -6858,5 +6858,8 @@ yaw −30° 凸包接触、yaw +30° 只剩 1.0 mm。因此高位盒按实测收
 - reward: coarse position 4.5 exp(-(d/0.3162)^2), fine 0.5 exp(-(d/0.10)^2), orientation
   -4*angle; coarse saturates (0.9/m at 10 mm), fine adds 10-20%, orientation linear.
 - four 500-iteration ablations (1024 envs, model_18000, seed 42): control, A
-  default_ratio 0.2 + standing 0.5, B orientation -6, C fine 1.5; fixed evaluation at
-  0/250/500 pending final ranking.
+  default_ratio 0.2 + standing 0.5, B orientation -6, C fine 1.5. Fixed 0/250/499 results:
+  control 32.8%/10.5%/77.3 mm, A 38.0%/10.7%/68.7 mm, B 38.6%/11.0%/78.2 mm, C
+  23.3%/0.6%/84.8 mm; default 92.0/96.5/98.7/74.1 mm; high_60 80.0/82.2/82.2/3.3%.
+  Stage 4.18 Gate 0 (stable resume, first-update KL <0.2) is the next gate; no long training
+  or new hold-out use before it passes.

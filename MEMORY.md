@@ -172,3 +172,24 @@ of copying stage history here.
   weight helps the default only when applied globally, at the cost of high/far targets. Next
   training should use a localised default/fine curriculum or separate default-hold mechanism,
   not a global fine-weight increase.
+
+- **Training `Metrics/ee_pose/success` is not the fixed-test success.** It is position
+  < 0.10 m only (command_cfg.py:134), ignores orientation, and the episode log prints
+  `instant_success` (pose_command_teleop.py:175-180), not a steady/terminal result. The
+  same threshold feeds `success_rate`, which the curriculum reads only when
+  `curriculum_enabled=True`; it is not read by reward or termination. Stage 4.18 adds
+  logging-only `success50_5`, `success30_2`, their per-command rates and a 10-step
+  `success50_5_steady`; these do not affect reward/curriculum.
+- **model_18000.pt is a full resumable checkpoint** (actor, critic, 17-entry
+  optimizer_state_dict, iter, infos), but `--load_weights_only` deliberately loads only
+  actor+critic, including the actor `distribution.log_std_param`. The new Adam and LR schedule
+  start fresh; a converged policy resumed at 1e-4 with 1024 envs produced a first-update KL of
+  11.1 and a fixed 38.1 -> 22.1% model_0 drop, while LR 3.3e-5 / 4096 envs is the intended
+  Gate 0 stability check.
+- **Current action penalties are small**: action_rate_l2 -0.01, dof_torques_l2 -1e-5,
+  dof_acc_l2 -2.5e-7, joint_power -2e-5; measured means around -0.0066/-0.0947/-0.184/-0.0070
+  against position 4.31, orientation -0.386 and fine 0.394. Default-hold correction must be
+  calibrated against these magnitudes, not added as another large global term.
+- **Stage 4.18 final hold-out** is `scripts/ranger_cr10/stage418_holdout_FINAL_ONLY.json`
+  (40 targets: 8/region + 8 near-default, chassis-linked commands recorded); it is FINAL
+  ONLY and must not be read in Stage 4.18 short ablations or checkpoint selection.
