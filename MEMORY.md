@@ -193,3 +193,83 @@ of copying stage history here.
 - **Stage 4.18 final hold-out** is `scripts/ranger_cr10/stage418_holdout_FINAL_ONLY.json`
   (40 targets: 8/region + 8 near-default, chassis-linked commands recorded); it is FINAL
   ONLY and must not be read in Stage 4.18 short ablations or checkpoint selection.
+
+- **A stable weights-only resume needs the optimizer/LR schedule treated as new.** From
+  model_18000, 4096 envs + initial LR 3.3e-5 gave a first-update KL of 0.0245 and preserved
+  the fixed selection set (38.0%/10.4%, no collapse), whereas 1024 envs + 1e-4 gave KL 11.1
+  and a 38.1 -> 22.1% model_0 drop. Use this as the Gate 0 baseline for any Stage 4.18
+  ablation; do not mix reward changes with a different resume scale.
+- **Stage 4.18 Gate 0 passed** (500 iters): selection 37.9%/10.4%, high_60 83.3%, model_0
+  KL 0.0245, default 99.1 mm/0%. The default failure persists, so Gate 1 M1/M2/M3 are the
+  controlled tests; the FINAL-ONLY hold-out is not used for them.
+
+- **Stage 4.18 Gate 1 result (2026-12-05).** With a stable 4096-env / LR 3.3e-5 resume,
+  M2_PoseSync (position-orientation product kernel, weight 0.5, sigma 45 mm/0.09 rad) is the
+  only near-candidate: 50/5 38.4%, 30/2 10.6%, pos 68.8 mm, rot 7.76°, high_60 83.3%,
+  default 95.4 mm/0%. M1/M3 default sampling/action penalty lower default a little but hurt
+  strict success; M3 high_60 falls to 81.1%. No arm meets the default <=10 mm target or all
+  hard gates. Do not start a 20k run from these; the next test must isolate a stronger
+  default-local mechanism without changing the target distribution.
+
+- **Stage 4.18 Step 1 isolated the default-hold blocker: the clearance proxy false-positives
+  the authored default (2026-12-05).** At the default q, `arm_sensor_clearance` returns its
+  maximum -1.0 because the box proxy has `Link2-lidar_link0 = 0.00 mm` (boxes overlap) and
+  three other pairs inside 15 mm; with weight +2.0 that is -2.0/step. Fine triangle meshes at
+  the same q are clear: Link2-lidar 51.61 mm, Link2-base 37.68, Link3-Link5 31.51,
+  Link4-Link6 24.96, no intersection. Zero-action total reward is therefore 8.673/step vs
+  model_18000 9.443/step: the policy is paid +1.81/step to leave the default. M1/M2/M3's
+  +0.5/step local terms and M1's -0.02 action penalty (-0.38/step) cannot overcome this.
+  Fix the proxy/penalty at the authored default before any default-hold reward tuning; do not
+  try to overpower it with a larger action penalty. Full table:
+  `outputs/stage418/diagnostics/step1_reward_audit.md`.
+
+- **The clearance box proxy is systematically pessimistic in every workspace region
+  (2026-12-06).** At model_18000's 70-step steady poses the fine-mesh minimum is 24.8-38.4 mm
+  in low/mid/transition/high, while the current box proxy reports 0-19.5 mm, so the policy pays
+  the 15 mm-margin penalty even when the true geometry is clear. The default is the extreme:
+  fine 24.96/31.51/37.68/51.61 mm for Link4-Link6, Link3-Link5, Link2-base, Link2-lidar, but
+  the box proxy reports Link2-lidar 0.00 mm (-2.0/step). One-OBB-per-geom, axis slabs, and
+  recursive convex-hull OBB splits (2-32 pieces) reduce the default penalty only to
+  -0.58...-0.69; Link2-base (7.48 vs 37.68) and Link4-Link6 (12.10 vs 24.96) are persistent
+  box-corner false positives. A near-zero default needs a convex-hull/GJK (or mesh/SDF)
+  distance, not another box table. Gate A was not passed; no proxy source change and no
+  Control_ProxyFixed run. Tables: `outputs/stage418/diagnostics/region_clearance.md`.
+
+- **GJK on the collision hulls is accurate; the remaining low-region false positive is the fat
+  chassis collision box (2026-12-07).** Single-hull GJK matches MuJoCo `mj_geomDistance` on 400
+  official pressure poses (0 misses, 0 false positives at 15 mm, max +0.31 mm), and gives
+  default 24.96 mm (box proxy 0.00). The n=32 OBB 7.65 mm is a box-corner artifact, not arm
+  concavity. Low Link5-base is different: the `base_link_col` chassis box is -35.0 mm against
+  Link5 while the visual `base_ranger_link` mesh is 75.5 mm clear; replacing the box with the
+  visual chassis hull gives 66.4 mm. A hybrid GJK (arm collision hulls + visual chassis/lidar
+  hulls) is the accuracy direction. Throughput is the blocker: at 4096 envs the prototype
+  (box broad phase + batched 14-subset GJK, 64 iters) costs +172% per step on the model_18000
+  distribution (5,086 pairs) and +1607% on a random mixture (24,906 pairs), against the
+  276.85 ms/env-step Gate 0 baseline. Do not integrate without a much faster simplex or an
+  analytic narrow phase for most pairs.
+
+- **The Stage 4.18 protected geometry is incomplete and the top control box is hollow
+  (2026-12-07).** Under `base_link` the URDF also has `box_link` (top control box, 1.206 x 0.810
+  x 0.399 m, hollow), `cr10_base_link`, lidar, d435 and eight wheel/steering links. The current
+  safety table omits box/mount/wheels. A single convex hull of the hollow top box fills the
+  cavity and reports Link2-box 0.0 mm while the fine mesh is 99.1 mm; a 12-piece convex split
+  matches fine at 99.1 mm. The visual chassis hull gives Link5 low 32.8 mm (collision box
+  -35.0 mm). The full hybrid 400-sample fine Gate A is not complete: the 106,920-triangle
+  chassis exceeds the MeshRef leaf budget, so a decimated fine chassis or hierarchical query
+  is required. Tight flat broad phase (266 pairs) does not reduce absolute candidates
+  (58,728 random / 29,513 model). Fast GJK with support-plane early stop gives +25% model /
+  +209% random env-step overhead, still above the <10% target.
+
+- **Outer-envelope Warp GJK is fast enough on the model distribution (2026-12-09).** A
+  64-direction outer polytope (support planes moved +0.5 mm, so the original hull is contained)
+  cuts the 4096-env Warp GJK from 44.3 ms to 13.9 ms; with transform 1.9 ms the model_18000
+  extra is 15.7 ms (5.7% of the 276.85 ms env step), meeting the <10% target. Random is still
+  90.4 ms extra (32.7%) because the broad phase releases 24,906 pairs. The 56-part tight OBB
+  table only removes 3-5% of candidates; a two-level broad phase is still required.
+- **The full Hybrid Gate A still fails on arm-hull concavity (2026-12-09).** At default the
+  hybrid GJK reports Link2-base 0.88 mm vs fine 40.84, Link2-mount 0.00 vs 37.68, Link2-box
+  pieces 0.00 vs 150, Link5-gripper 3.17 vs 38.40. Fixed pairs Link6-gripper/d455 and
+  Link1-base/mount are adjacency exemptions, but the Link2/Link5 cases are non-adjacent and
+  require multi-convex decomposition of the arm links (and tighter chassis/box proxies). The
+  400-sample + default/low 12/12 fine Gate A is not complete; do not claim 0 misses or zero
+  penalty.

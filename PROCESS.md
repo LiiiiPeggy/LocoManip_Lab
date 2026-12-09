@@ -755,3 +755,85 @@ model_18000 were run: control, A (default_ratio 0.2 + standing 0.5), B (orientat
 C (fine weight 1.5). All completed; fixed 0/250/499 results are in PROGRESS.md. The next
 gate is Stage 4.18 Gate 0: a stable weights-only resume whose first-update KL is <0.2 and
 whose fixed selection/high_60 metrics do not collapse; no reward change before it passes.
+
+## Stage 4.18 Gate 0: stable resume
+
+The Stage 4.17 Control collapse was reproduced as a weights-only resume shock: 1024 envs and
+LR 1e-4 gave a first-update KL of 11.1, dropping model_0 from 38.1% to 22.1%. Repeating from
+model_18000 with 4096 envs and LR 3.3e-5 gave KL 0.0245, model_0 38.0%, 499 37.9% and
+high_60 83.3% — Gate 0 passed. Gate 1 M1/M2/M3 use this stable setup; the final-only hold-out
+is untouched.
+
+## Stage 4.18 Gate 1: M1/M2/M3
+
+With Gate 0's 4096-env / 3.3e-5 stable resume, three 500-iteration mechanisms were tested:
+M1 default action L2 + narrow default position + default sampling; M2 position-orientation
+product kernel; M3 both. M2 is the only near-candidate (38.4%/10.6%, high_60 83.3%,
+default 95.4 mm/0%); M1/M3 lower default but degrade strict success, and M3's high_60 is
+81.1%. No 20k run was started; the final-only hold-out remains untouched.
+
+## Stage 4.18 Step 1: the default-hold reward audit stopped the second ablation
+
+The 5-minute audit compared zero action and model_18000 on the exact default in the precision
+env. Zero is geometrically at 7.23 mm/0.33 deg but receives a -2.0/step `arm_sensor_clearance`
+penalty because the box proxy reports Link2-lidar 0.00 mm, Link2-base 7.49 mm,
+Link3-Link5 6.70 mm and Link4-Link6 12.10 mm at the authored pose. The fine meshes at the
+same q are 51.61/37.68/31.51/24.96 mm with no intersection, so the proxy is a false positive
+at the default. The policy's total reward is 9.443/step vs zero 8.673/step; leaving the
+default earns +1.81/step in clearance, more than the tracking/arm-deviation loss. This is why
+the default hold plateaus near 95-102 mm and why the 0.5/step M1/M2/M3 terms cannot move it.
+Per instruction, the reward-table pause condition was triggered and Step 2 (M2_1k,
+M2_StrictDef, M2_ZoneFine) was not started; no 20k run and no hold-out read. The next
+engineering step is to repair or re-justify the default clearance proxy, then re-baseline.
+
+## Stage 4.18 region clearance audit: boxes cannot be both tight and cheap here
+
+The policy's steady poses in low/mid/transition/high are all safe by the triangle-mesh
+authority (minimum 24.8-38.4 mm), but the current box proxy reports 0-19.5 mm and applies the
+clearance penalty everywhere. The default has fine distances 24.96-51.61 mm and a 0.00 mm
+Link2-lidar box overlap, i.e. -2.0/step. OBB lidar, one OBB per collision geom, axis-aligned
+slabs, and recursive convex-hull splits into 2-32 OBBs were tested offline. They remove the
+Link2-lidar false positive but leave Link2-base at 7.48 mm and Link4-Link6 at 12.10 mm; the
+default penalty bottoms out near -0.6/step. More pieces do not help because a box corner, not
+a mesh point, owns the minimum. Gate A's false-positive elimination therefore fails, and the
+clean Control_ProxyFixed run was not started. The next viable direction is an exact convex-hull
+distance (batched GJK) or a mesh/SDF proxy, optionally with the box proxy as a broad phase.
+
+## Stage 4.18 GJK feasibility: accurate but too slow in the first prototype
+
+The NumPy GJK on the existing collision hulls reproduces MuJoCo's collision distance on the
+400 pressure poses (0 misses, 0 false positives at 15 mm, max +0.31 mm) and makes the default
+clearance term zero (24.96 mm). The arm-link box-corner false positives are therefore solved by
+GJK, not by more boxes. The low-region Link5-base contact is a different artifact: the chassis
+box is much larger than the visual `base_ranger_link` mesh (physics -35.0 mm vs fine 75.5 mm);
+using the visual chassis hull gives 66.4 mm. The 4096-env benchmark of a vectorised 14-subset
+GJK with a 3x3 solve each iteration costs 472 ms/step on the model_18000 distribution and
+4.42 s/step on a random mixture, versus a 276.85 ms/env-step baseline (+172% / +1607%). The
+prototype is not production code; standard simplex reduction and an analytic broad phase for
+the common pairs are required before integration. No safety.py change and no training.
+
+## Stage 4.18 hybrid audit: the protected set was incomplete
+
+The base assembly is chassis + hollow top control box (`box_link`) + CR10 mount + lidar/d435 +
+eight wheel/steering links. The current safety table only covers chassis/lidar/d435, so the
+reward cannot see the top box, mount or wheels. A single convex hull of the hollow box fills
+its cavity and reports Link2-box 0.0 mm vs fine 99.1 mm; a 12-piece convex decomposition gives
+99.1 mm. The visual chassis hull gives Link5 low 32.8 mm (the collision box was -35.0 mm). The
+full hybrid 400-sample fine Gate A remains open because the 106,920-triangle chassis exceeds
+MeshRef's leaf budget. A flat tight broad phase with 266 pairs has more absolute candidates
+than the 56-pair table; a hierarchical broad phase is needed. Fast GJK with a support-plane
+early stop is +25% (model) / +209% (random) per env step, above the <10% target. No source
+change and no training.
+
+## Stage 4.18 outer-hull Warp and the Hybrid Gate A blocker
+
+The Warp GJK support loop was dominated by hulls of 664-931 vertices. A 64-direction outer
+polytope built from support planes moved outward by 0.5 mm (contains the original hull) cuts
+the 4096-env model-distribution GJK to 13.9 ms + 1.9 ms transform = 15.7 ms extra (5.7%),
+meeting the <10% target; random is 90.4 ms extra (32.7%). The broad phase still releases
+24,906 random pairs, so a two-level filter is required. The hybrid default diagnostic shows
+non-adjacent false contacts from arm collision-hull concavity: Link2-base 0.88 vs fine 40.84,
+Link2-mount 0.00 vs 37.68, Link2-box 0.00 vs 150, Link5-gripper 3.17 vs 38.40. Fixed pairs
+(Link6-gripper/d455, Link1-base/mount) can be exempted, but the Link2/Link5 cases need
+multi-convex arm decomposition and tighter chassis/box proxies. The complete 400-sample
+Gate A remains open; no safety.py change and no training.

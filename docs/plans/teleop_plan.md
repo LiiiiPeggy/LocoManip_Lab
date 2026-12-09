@@ -6863,3 +6863,28 @@ yaw −30° 凸包接触、yaw +30° 只剩 1.0 mm。因此高位盒按实测收
   23.3%/0.6%/84.8 mm; default 92.0/96.5/98.7/74.1 mm; high_60 80.0/82.2/82.2/3.3%.
   Stage 4.18 Gate 0 (stable resume, first-update KL <0.2) is the next gate; no long training
   or new hold-out use before it passes.
+
+## Stage 4.18 Gate 0 and Gate 1 (2026-12-05)
+
+Gate 0: 4096 envs, LR 3.3e-5, model_18000 weights-only, 500 iterations; first KL 0.0245,
+selection 37.9%/10.4%, high_60 83.3%, default 99.1 mm/0% — passed. Gate 1 M1 (default action
+L2 + narrow default position kernel, default sampling), M2 (position-orientation product
+kernel), M3 (both) launched under the same stable resume; results pending. Final-only
+hold-out is not used.
+
+## Stage 4.18 Gate 1 results (2026-12-05)
+
+Stable resume 4096 envs/LR 3.3e-5; 500 iter; 0/250/499 selection + specials. Initial
+model_18000 38.1/10.3/67.5/8.42; Control 37.9/10.4/69.3/8.21, high_60 83.3, default99.1;
+M1 38.0/8.9/73.3/7.69, high_60 82.2, default96.0; M2 38.4/10.6/68.8/7.76, high_60 83.3,
+default95.4; M3 38.2/5.7/72.6/7.92, high_60 81.1, default94.1. M2 is the only near-candidate;
+no arm meets default <=10 mm or all gates. No long training; final-only hold-out untouched.
+
+## Stage 4.18 Warp/outer-hull and Hybrid audit (2026-12-09)
+
+Warp GJK with 64-direction outer hulls (+0.5 mm) costs 13.9 ms GJK + 1.9 ms transform on the
+model_18000 distribution = 15.7 ms extra (5.7% of the 276.85 ms step); random is 90.4 ms
+(32.7%). The full Hybrid default still has non-adjacent false contacts from arm collision-hull
+concavity (Link2-base/mount/box, Link5-gripper); fixed pairs are exemptible but the arm links
+need multi-convex decomposition. The 400-sample + default/low 12/12 Gate A is still open; no
+safety.py change and no training.

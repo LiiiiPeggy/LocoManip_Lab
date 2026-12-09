@@ -21,7 +21,7 @@ and the frozen pre-cleanup records
 | current working tree | clean except `M agx` and untracked `check_stage417_sampling.py` / large USD assets |
 | Stage 4.16 | completed 2026-12-01; results below |
 | Stage 4.17 | four 500-iteration ablations and fixed evaluation completed; results below |
-| Stage 4.18 | Gate 0 stable-resume check is next; no long training started |
+| Stage 4.18 | GJK/Warp audit: outer-hull model overhead 5.7%, but full Hybrid Gate A still blocked; no integration/training |
 
 Stage 4.15 is a full low/mid/transition/high end-effector policy on the centered default
 pose. Y=0 is kinematically infeasible; the selected default is TCP
@@ -234,6 +234,96 @@ Training (not to be started this round; recipe preserved):
   C improves default position but destroys high_60 (3.3%). Default sampling alone is not the
   missing mechanism. The initial model_18000 remains the best overall checkpoint; the next
   step needs a localised default/fine mechanism, not another global reward weight.
+
+## Stage 4.18 Gate 0 and Gate 1 (2026-12-05)
+
+- **Gate 0 passed.** 4096 envs, LR 3.3e-5, weights-only from model_18000, 500 iterations:
+  first-update `kl_mean=0.0245` (<0.2), second 0.0084; model_0 selection 38.0%/10.4% at
+  68.5 mm/8.02° (no 22% collapse); 250 37.2%/10.2%; 499 **37.9%/10.4%** at 69.3 mm/8.21°;
+  high_60 at 499 **83.3%**, default 99.1 mm/0%. The stable resume closes the Stage 4.17
+  first-update shock.
+- **Gate 1 results** (same 4096 env / LR 3.3e-5 / 500 iter / model_18000; 0/250/499 fixed
+  selection, 3 seeds):
+
+| arm | sel 50/5 | sel 30/2 | pos | rot | low pos | default | high_60 | first KL | final VL |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Initial model_18000 | 38.1% | 10.3% | 67.5 mm | 8.42° | 112.3 mm | 101.8 mm | 84.4% | — | — |
+| Control-Fixed | 37.9% | 10.4% | 69.3 mm | 8.21° | 113.1 mm | 99.1 mm | 83.3% | 0.0245 | 0.746 |
+| M1_Default | 38.0% | 8.9% | 73.3 mm | 7.69° | 117.8 mm | 96.0 mm | 82.2% | 0.0201 | 0.784 |
+| M2_PoseSync | **38.4%** | **10.6%** | **68.8 mm** | **7.76°** | **111.8 mm** | 95.4 mm | **83.3%** | 0.0268 | 0.962 |
+| M3_Combo | 38.2% | 5.7% | 72.6 mm | 7.92° | 112.6 mm | **94.1 mm** | 81.1% | 0.0221 | 1.034 |
+
+  - No mechanism fully passes the proposed gate: M2 is the only arm with high_60 >=82% and
+    both 50/5 and 30/2 above model_18000 (38.4/10.6 vs 38.1/10.3), and it improves orientation
+    and default vs Control, but default is still 95.4 mm/0% — not a significant drop.
+  - M1/M3 default action sampling/penalty lowers default somewhat but degrades strict 30/2;
+    M3 also drops high_60 to 81.1%. Deep default hold is not solved by these local terms.
+  - Base velocity errors (training): Control 0.159/0.129, M1 0.126/0.120, M2 0.159/0.129,
+    M3 0.127/0.123 (m/s / rad/s). Joint-limit check on 1,440 evaluated steps per arm: minimum
+    slack 0.140-0.165 rad, 0 steps within 0.02 rad; no limit event.
+  - The Stage 4.18 FINAL-ONLY hold-out was not read. No 20k training was started.
+  - Recommendation: use M2_PoseSync as the only near-candidate, but do not launch a long run
+    until a stronger default-local mechanism (without changing the target distribution) is
+    tested; M1's sampling/action penalty and M3's combination are not promotable.
+- **Step 1 default-reward audit (2026-12-05): blocked before Step 2.** In the precision env,
+  exact default target, 10 zero settle + 30 measured: zero-action weighted reward is
+  **8.6728/step (26.018 total)** vs model_18000 **9.4431/step (28.329 total)** — zero is
+  *lower*. The hidden term is `arm_sensor_clearance` (+2.0): zero is **-2.000/step**, policy
+  -0.192/step. At the authored default the box proxy reports `Link2-lidar 0.00 mm` (overlap),
+  `Link2-base 7.49`, `Link3-Link5 6.70`, `Link4-Link6 12.10` mm, all inside the 15 mm margin;
+  the fine meshes at the same q are **51.61 / 37.68 / 31.51 / 24.96 mm**, no intersection.
+  This is a proxy false positive: the default is safe geometrically but pays the maximum
+  clearance penalty, so the policy is rewarded to leave the default by +1.81/step. M1/M2/M3
+  add at most +0.5/step and cannot reverse it; M1's -0.02 action penalty is -0.384/step and
+  its sigma=30 mm position kernel is ~1.5e-5 at the 97 mm policy error. No Step 2 run, no new
+  config, no 20k, hold-out untouched. Full table:
+  `outputs/stage418/diagnostics/step1_reward_audit.md`.
+- **Region clearance audit and proxy repair attempt (2026-12-06): Gate A not passed.**
+  At model_18000's 70-step target-held steady poses (seed 42), the fine-mesh minimum is
+  24.8-38.4 mm in every region, while the current box proxy reports 0-19.5 mm and charges the
+  clearance penalty in low, mid, transition and high. The default fine minimum is 24.96 mm
+  (Link4-Link6), 31.51 (Link3-Link5), 37.68 (Link2-base), 51.61 (Link2-lidar); the box proxy
+  is 0.00 (Link2-lidar). Candidate repairs (OBB lidar, one OBB per collision geom, axis slabs,
+  recursive convex-hull splits with 2-32 OBBs, z-bands) reduce the default penalty from -2.0
+  to -0.58...-0.69, but never near zero: Link2-base stays 7.48 mm and Link4-Link6 12.10 mm
+  because a box corner, not the mesh, is closest. Gate A's false-positive elimination fails,
+  so no source proxy change and no `Control_ProxyFixed` training were started. Full tables:
+  `outputs/stage418/diagnostics/region_clearance.md`.
+- **GJK feasibility audit (2026-12-07): accuracy passes, throughput does not.** Offline
+  `convex_distance.gjk_distance` on the existing collision hulls reproduces MuJoCo collision
+  distance on the 400 official pressure poses: 0 misses, 0 near-misses, 0 false positives at
+  15 mm, clear diff median 0 mm, max +0.309 mm. At the default GJK min is 24.96 mm (penalty 0;
+  zero-action new total 10.6728 vs model_18000 9.6356). Mid/transition/high steady poses are
+  >=19.83 mm; low has 3/12 Link5-chassis contacts because the **chassis collision box** is
+  -35.0 mm while the visual `base_ranger_link` mesh is 75.5 mm clear. Replacing the chassis box
+  with the visual mesh hull gives 66.4 mm at low and 302-310 mm at default. The n=32 OBB 7.65
+  was a box corner; GJK gives 38.66 on the same pair. Throughput at 4096 envs: model_18000
+  distribution 5,086 candidate pairs (2.22%, 1.24/env), box 18.2 ms + GJK 471.8 ms + transform
+  3.7 ms = +172% over the 276.85 ms/env-step baseline; random/operating mixture 24,906
+  candidates (10.86%, 6.08/env), GJK 4,422 ms = +1607%. Prototype max_iter 64, 14-subset
+  simplex. Do not integrate yet. Full report:
+  `outputs/stage418/gjk_validation/SUMMARY.md`.
+- **Hybrid audit follow-up (2026-12-07): the protected set was incomplete.** `base_link` also
+  carries the hollow top control box `box_link`, the CR10 mount, lidar/d435 and eight
+  wheel/steering links. The current proxy omits the box, mount and wheels. A single convex hull
+  of the hollow top box gives Link2-box 0.0 mm vs fine 99.1 mm; a 12-piece convex split gives
+  99.1 mm. The visual chassis hull gives Link5 low 32.8 mm (collision box -35.0 mm). Full
+  hybrid 400-sample fine Gate A is still open because the 106,920-triangle chassis exceeds the
+  `MeshRef` leaf budget and needs a decimated fine chassis or hierarchical query. Tight flat
+  broad phase (266 pairs) gives 58,728/29,513 candidates (5.39%/2.71%) — worse in absolute
+  terms than the 56-pair table. Fast GJK early stop: model 66.1 ms GJK + 3.1 ms transform =
+  +25.0% vs the 276.85 ms step; random +209%. Still above the <10% target. No source change,
+  no training.
+
+- **Outer-envelope Warp GJK and hybrid default diagnostic (2026-12-09).** A 64-direction
+  outer polytope (support planes +0.5 mm, original hull contained) cuts the 4096-env Warp GJK
+  from 44.3 ms to **13.9 ms**; with 1.9 ms transform the model_18000 extra is **15.7 ms =
+  5.7%** (meets <27 ms / <10%), while random is 76.5 + 13.8 = 90.4 ms (32.7%). The full Hybrid
+  default scan still shows non-adjacent false contacts: Link2-base 0.88 vs fine 40.84 mm,
+  Link2-mount 0.00 vs 37.68, Link2-box pieces 0.00 vs 150, Link5-gripper 3.17 vs 38.40.
+  Link6-gripper/d455 and Link1-base/mount are fixed adjacency exemptions, but the Link2/Link5
+  cases need multi-convex arm decomposition and tighter chassis/box proxies. Full 400-sample
+  + default/low 12/12 Gate A remains open. No source change, no training.
 
 ## Technical debt
 
