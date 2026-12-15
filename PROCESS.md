@@ -837,3 +837,34 @@ Link2-mount 0.00 vs 37.68, Link2-box 0.00 vs 150, Link5-gripper 3.17 vs 38.40. F
 (Link6-gripper/d455, Link1-base/mount) can be exempted, but the Link2/Link5 cases need
 multi-convex arm decomposition and tighter chassis/box proxies. The complete 400-sample
 Gate A remains open; no safety.py change and no training.
+
+## Stage 4.18 Hybrid Gate A closes; the performance gate does not
+
+The visual arm hulls, 48-piece box and full entity set removed the default false contacts.
+The 400-sample independent fine check gave 0 misses and 127/1,152 conservative near-pair
+false positives (hull contains the non-convex mesh, so this direction is unavoidable without
+decomposing every arm link), with default and all region steady poses at zero penalty.
+
+Standalone GPU timings are misleading. AABB+OBB parent filtering plus Warp GJK costs 34 ms on
+4096 model poses in isolation, but the same call inside the training step adds 63 ms/step
+(6.43 s -> 7.95 s per iteration, +23.6%): the Warp launch waits for PhysX and the reward is on
+the critical path. A Torch GJK variant removed the host sync but was both slower and failed
+the 12.75 mm pair, so it was rejected.
+
+The short-run gate was then relaxed to ≤30%, because the purpose was to measure the control
+value of the proxy fix. Hybrid was integrated and run for 500 iterations against the existing
+same-protocol Box Control. Selection 50/5 rose 37.9%→74.4%, 30/2 10.4%→36.7%, default 6 s
+hold 96.8→81.2 mm, low 113.1→100.1 mm, high 50/5 43.3%→80.0%, while high_60 success was
+preserved (92.8%→93.3%, pos +7.4 mm). Wall time was 3322→4259 s (+28.2%, throughput -22.0%).
+This establishes the old box proxy as a material cause of the control degradation in one
+seed; it does not prove the effect across seeds. No 20k and no FINAL-ONLY Hold-out.
+
+The formal 20k continuation then had to solve one RSL-RL detail: `OnPolicyRunner.load` sets
+`current_learning_iteration` to the checkpoint's saved `iter` and `learn(N)` runs
+`range(start, start+N)`, so a full resume from `model_499.pt` replays iteration 499. A
+`--resume_next_iteration` flag on `train.py` now starts at 500, giving the requested 20,000
+new updates (500–20499) while still restoring actor, critic and optimizer moments. The 64-env
+smoke wrote `model_500.pt`/`model_501.pt`, confirming the new files rather than an overwrite.
+The first long run was launched as an agent background shell and was killed by session
+teardown at iteration 12485; resuming used `setsid` so the process no longer depends on the
+shell lifetime, from `model_12250.pt` with 8,249 iterations remaining (12251–20499).

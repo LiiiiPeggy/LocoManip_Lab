@@ -21,7 +21,7 @@ and the frozen pre-cleanup records
 | current working tree | clean except `M agx` and untracked `check_stage417_sampling.py` / large USD assets |
 | Stage 4.16 | completed 2026-12-01; results below |
 | Stage 4.17 | four 500-iteration ablations and fixed evaluation completed; results below |
-| Stage 4.18 | GJK/Warp audit: outer-hull model overhead 5.7%, but full Hybrid Gate A still blocked; no integration/training |
+| Stage 4.19 | 20k formal Hybrid run started from the 500-iteration Control_ProxyFixed checkpoint (new iterations 500→20499); final selection pending |
 
 Stage 4.15 is a full low/mid/transition/high end-effector policy on the centered default
 pose. Y=0 is kinematically infeasible; the selected default is TCP
@@ -325,6 +325,97 @@ Training (not to be started this round; recipe preserved):
   cases need multi-convex arm decomposition and tighter chassis/box proxies. Full 400-sample
   + default/low 12/12 Gate A remains open. No source change, no training.
 
+## Stage 4.18 final Gate A and performance gate (2026-12-13)
+
+- **400-sample Hybrid Gate A completed.** The frozen geometry is the visual arm hulls, the
+  48-piece hollow top box, visual chassis/mount/lidar/d435 and eight wheel/steering hulls,
+  with the fixed flange exemptions. All 400 pressure samples and the default pose were run
+  with independent AABB-culled fine-mesh truth. Result: **0 misses**; 127 false-positive
+  pair decisions at 15 mm out of 1,152 fine-checked near pairs (11.0%); 36/400 samples had a
+  proxy penalty where the true mesh minimum was >15 mm (all extreme random; default and all
+  12/12 low/mid/transition/high steady poses have penalty 0). The false positives are the
+  expected conservatism of a convex hull that contains a non-convex visual mesh; none is a
+  missed contact. Artifact: `outputs/stage418/hybrid_gate_a/hybrid_gate_a.json` and the eight
+  `pressure_samples_shard*of8.jsonl` checkpoints.
+- **Old/new env-step A/B at 4096 envs (same seed, weights-only model_18000, 10 iterations).**
+  Old box proxy 6.43 s/iteration; Hybrid 7.95 s/iteration = **+23.6%**, i.e. +63 ms on the
+  276.85 ms step. The training-like 4096 query set measured 56.8 ms standalone vs 16.2 ms for
+  the old proxy, but the in-env cost is higher because the Warp launch waits for PhysX. The
+  model gate is ≤10%, so the performance gate is **not passed**.
+- **safety.py was integrated for the A/B, then reverted.** The candidate implementation is
+  `mdp/safety_hybrid.py` + `mdp/warp_gjk.py` + `mdp/hybrid_geometry.json`; it is not imported
+  by `safety.py` now. No `Control_ProxyFixed`, no 20k, no FINAL-ONLY Hold-out read.
+- The default-pose reward audit with the candidate active gave zero clearance penalty for
+  both zero action and the policy (default fine min 37.7 mm), so the old false -2.0/step at
+  the authored pose is removed by the Hybrid geometry. The earlier old-proxy audit
+  (`default_reward_breakdown.json`) is retained as evidence of the failure.
+
+## Stage 4.18 Control_ProxyFixed (2026-12-13, 500 iterations)
+
+Hybrid was re-integrated into `safety.py` with the original reward formula/weight/15 mm
+margin; the 48 box pieces are aggregated by the per-environment minimum, so one physical
+entity pair cannot be penalised twice. No M1/M2/M3 code is active.
+
+Training (4096 envs, seed 42, weights-only Stage 4.16 `model_18000`, LR 3.3e-5, 500 iters,
+identical network/pool/117D/8D/action scale): first KL 0.046, final KL 0.0109, no NaN. Old
+Control was the already-completed Gate 0 run with the same initialization and protocol, so it
+was reused rather than retrained.
+
+Fixed evaluation (same plans/protocol, `model_499.pt`, 48 selection episodes x 3 seeds):
+
+| metric | old Box Control | Hybrid Control | delta |
+|---|---:|---:|---:|
+| selection pos mean | 69.34 mm | **65.45 mm** | -3.9 mm |
+| selection rot mean | 8.21° | **4.88°** | -3.3° |
+| selection 50 mm/5° | 37.9% | **74.4%** | +36.5 pp |
+| selection 30 mm/2° | 10.4% | **36.7%** | +26.3 pp |
+| low region pos | 113.1 mm | **100.1 mm** | -13.0 mm |
+| mid region 50/5 | 22.2% | **86.7%** | +64.5 pp |
+| transition 50/5 | 44.2% | **87.8%** | +43.6 pp |
+| high region 50/5 | 43.3% | **80.0%** | +36.7 pp |
+| default 6 s hold pos | 96.8 mm | **81.2 mm** | -15.6 mm |
+| default 6 s hold rot | 2.46° | **1.84°** | -0.62° |
+| high_60 6 s hold pos | 53.3 mm | 60.7 mm | +7.4 mm |
+| high_60 6 s hold 50/5 | 92.8% | **93.3%** | +0.5 pp |
+
+Training time: old 3322.24 s (14,794 env-steps/s), Hybrid 4258.79 s (11,541 steps/s):
+**+28.2% wall time, -22.0% throughput**, inside the temporary ≤30% short-run gate. Safety:
+training min_clearance 19.9 mm, zero collision, final `success` 0.947; evaluation contact
+steps 0. Artifacts: `outputs/stage418/proxyfixed/` and
+`logs/rsl_rl/stage418_gate0/2026-12-13_15-25-39_proxy_fixed_hybrid/`.
+
+Conclusion: the old box proxy was a material cause of the default/low/mid control
+degradation; this is a strong single-seed result, not a multi-seed proof. 20k was not started
+and the FINAL-ONLY Hold-out was not read.
+
+## Stage 4.19 formal 20k Hybrid run (started 2026-12-13)
+
+- Task `RANGER-CR10-TELEOP-S419`, runner `RangerCr10Stage419PPORunnerCfg`;
+  experiment `stage419_hybrid_precision_20k_seed42`, save interval 250.
+- Resumed the full training state (actor, critic, optimizer moments) from
+  `logs/rsl_rl/stage418_gate0/2026-12-13_15-25-39_proxy_fixed_hybrid/model_499.pt`
+  through the `baseline_hybrid_500` symlink.
+- Added `--resume_next_iteration` to `scripts/rsl_rl/train.py`: the stock runner replays the
+  checkpoint iteration, so the flag starts at 500 and the 20,000 requested iterations cover
+  500–20499. A 64-env smoke confirmed `model_500.pt` / `model_501.pt` are new files and the
+  loaded state is finite.
+- Run directory: `logs/rsl_rl/stage419_hybrid_precision_20k_seed42/2026-12-13_19-35-39_hybrid_20k/`;
+  metrics: `outputs/stage419/training_metrics.jsonl`.
+- Frozen: Hybrid geometry (visual hulls, 48-piece box, 15 mm), reward formula/weights,
+  default pose, 1760-row pool, 117D/8D, action scale 0.25, network and PPO hyper-parameters.
+  No M1/M2/M3, no IK teacher, no collision-performance work.
+- First iteration KL 0.008, LR 3.3e-5, min_clearance 19.4 mm, no NaN. Training is expected to
+  take roughly 47 h at the observed 8.5 s/iteration. The FINAL-ONLY Hold-out was not read.
+- **Interruption and resume (2026-12-15).** The first background shell was terminated when the
+  session ended at iteration 12485; the last complete checkpoint was `model_12250.pt`
+  (11,750 new iterations, 58.8% of 20k). Health at that point: KL 0.0138, LR 1e-5, training
+  50/5 92.9%, 30/2 56.1%, position 31.6 mm, orientation 2.37°, min_clearance 19.7 mm, zero
+  collision. Resumed detached with `setsid` from `model_12250.pt` under
+  `--resume_next_iteration --max_iterations 8249`, starting at iteration 12251 and ending at
+  20499 (8,249 remaining). New run:
+  `logs/rsl_rl/stage419_hybrid_precision_20k_seed42/2026-12-15_19-28-52_hybrid_20k_resume/`;
+  metrics in `outputs/stage419/training_metrics_resume.jsonl`.
+
 ## Technical debt
 
 - Many historical stage scripts remain under `scripts/ranger_cr10/` (186 files); they are
@@ -335,3 +426,25 @@ Training (not to be started this round; recipe preserved):
 - The Stage 4.15 sampler still carries curriculum/replay/reach-table branches used by older
   envs; the Stage 4.15 env uses only the target pool. Do not change its RNG semantics without a
   sampling-equivalence test.
+
+- **Hybrid geometry correction (2026-12-10): region Gate A passes; 400-sample run pending.**
+  Arm parts now use visual-mesh hulls (the MuJoCo collision hull was the source of the
+  Link2 false contacts). With visual arm hulls, a 48-piece convex split of the hollow top box,
+  visual chassis/lidar hulls, and fixed adjacency exemptions (Link6-gripper/d455,
+  Link1-base/mount), the 48 region steady poses give: default 21.83 mm, low min 15.36 mm,
+  mid 15.95, transition 19.08, high 16.39, **all penalties 0**. The 400 pressure run is still
+  in progress. A 64-direction support-plane outer hull was measured to have local errors of
+  50 mm (Link2), 132 mm (chassis) and 19 mm (wheel), so it is **not** a valid 0.3-0.8 mm outer
+  envelope and its 5.7% benchmark must not be used; exact-hull Warp remains 44.3 ms GJK +
+  3.9 ms = +17.4% on model. safety.py unchanged, no training.
+
+- **Stage 4.18 final Gate A / AABB benchmark status (2026-12-10).** Hybrid geometry with visual
+  arm hulls, 48-piece hollow box, visual chassis/lidar hulls and fixed adjacency exemptions:
+  default 21.83 mm, low min 15.36, mid 15.95, transition 19.08, high 16.39; **all region
+  penalties 0**. The 400 pressure run remains incomplete because exact AABB-culled MeshRef
+  queries are ~4 s/sample; 154/400 were classified before stopping. AABB broad phase in the
+  4096-env Warp benchmark drops 3,436/5,086 model candidates and 10,326/24,906 random
+  candidates: model GJK 13.16 ms + transform 5.49 ms = **18.65 ms extra (6.7%)**, random
+  157.4 + 45.0 = 202.4 ms (73.1%). Exact-hull Warp without AABB was 17.4% model / 130% random.
+  The 64-direction outer hull is invalid (50/132/19 mm local error). No safety.py change, no
+  Control_ProxyFixed, no Hold-out.

@@ -54,7 +54,6 @@ ap.add_argument("--seed", type=int, default=0)
 ap.add_argument("--max-iter", type=int, default=24)
 ap.add_argument("--tol", type=float, default=1e-4)
 ap.add_argument("--backend", choices=("torch", "warp"), default="torch")
-ap.add_argument("--outer-hull", type=int, default=0, help="outer-envelope vertices (0=off)")
 args = ap.parse_args()
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -218,36 +217,6 @@ geom_of = {name: [g for g in range(model.ngeom) if model.geom_bodyid[g] == bid[n
 _LOCAL = {}
 
 
-def outer_hull(points, k=64, eps=0.0005):
-    """Outer-envelope polytope: supporting planes moved out by eps (contains the original)."""
-    from scipy.spatial import HalfspaceIntersection
-    pts = np.asarray(points, np.float64)
-    # Fibonacci sphere directions
-    i = np.arange(k) + 0.5
-    phi = np.arccos(1.0 - 2.0 * i / k)
-    theta = np.pi * (1.0 + 5.0 ** 0.5) * i
-    dirs = np.stack([np.cos(theta) * np.sin(phi), np.sin(theta) * np.sin(phi), np.cos(phi)], axis=1)
-    A = dirs
-    b = np.array([np.max(pts @ d) + eps for d in dirs])
-    # interior point: centroid, fall back to a point inside the halfspaces
-    interior = pts.mean(axis=0)
-    hs = np.hstack([A, -b[:, None]])
-    try:
-        verts = HalfspaceIntersection(hs, interior).intersections
-    except Exception:
-        # shrink the offset until the centroid is interior
-        for scale in (0.5, 0.25, 0.1):
-            interior = pts.mean(axis=0) * (1.0 - scale * 0.1)
-            try:
-                verts = HalfspaceIntersection(hs, interior).intersections
-                break
-            except Exception:
-                continue
-        else:
-            return pts
-    return np.asarray(trimesh.convex.convex_hull(verts).vertices)
-
-
 def geom_local_hull(geom):
     if geom not in _LOCAL:
         if model.geom_type[geom] == mujoco.mjtGeom.mjGEOM_MESH:
@@ -258,8 +227,6 @@ def geom_local_hull(geom):
         else:
             h = model.geom_size[geom]
             pts = np.array([[sx, sy, sz] for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]) * h
-        if args.outer_hull and len(pts) > args.outer_hull:
-            pts = outer_hull(pts, args.outer_hull)
         _LOCAL[geom] = torch.tensor(pts, dtype=torch.float32, device=DEV)
     return _LOCAL[geom]
 
@@ -366,6 +333,8 @@ def gjk_benchmark(groups, pos, quat):
     total_pairs = 0
     max_iter_used = 0
     update_time = 0.0
+    aabb_pairs = 0
+    aabb_dropped = 0
     for (ka, ia, kb, ib), envs in groups.items():
         if ka == "arm":
             geom_a, body_a = arm_part_geom[ia]
@@ -383,6 +352,17 @@ def gjk_benchmark(groups, pos, quat):
         Bp = lb[None, :, :] @ R[ea, bb].transpose(-1, -2) + pos[ea, bb][:, None, :]
         ma = torch.ones(A.shape[:2], dtype=torch.bool, device=DEV)
         mb = torch.ones(Bp.shape[:2], dtype=torch.bool, device=DEV)
+        # Exact AABB broad phase: AABB gap > margin certifies hull gap > margin.
+        lo_a, hi_a = A.min(1).values, A.max(1).values
+        lo_b, hi_b = Bp.min(1).values, Bp.max(1).values
+        gap = torch.maximum(torch.maximum(lo_a - hi_b, lo_b - hi_a), torch.zeros_like(lo_a))
+        keep = torch.linalg.norm(gap, dim=-1) <= MARGIN + 1e-9
+        A, Bp, ma, mb = A[keep], Bp[keep], ma[keep], mb[keep]
+        aabb_pairs += int(keep.sum().item())
+        aabb_dropped += int((~keep).sum().item())
+        if A.shape[0] == 0:
+            update_time += time.perf_counter() - t0
+            continue
         if DEV == "cuda":
             torch.cuda.synchronize()
         t1 = time.perf_counter()
@@ -401,9 +381,8 @@ def gjk_benchmark(groups, pos, quat):
         t2 = time.perf_counter()
         update_time += t1 - t0
         total_time += t2 - t1
-        total_pairs += len(envs)
         max_iter_used = max(max_iter_used, it)
-    return total_time, update_time, total_pairs, max_iter_used
+    return total_time, update_time, aabb_pairs, max_iter_used, aabb_pairs, aabb_dropped
 
 
 def main():
@@ -431,7 +410,7 @@ def main():
         groups, n_cand = candidate_pairs(D)
         print(f"[{kind}] candidates {n_cand}/{D.numel()} = {n_cand / D.numel():.4f}; "
               f"box {box_time * 1000:.2f} ms; pose build {pose_time:.2f} s", flush=True)
-        gjk_time, update_time, pairs, max_iter = gjk_benchmark(groups, pos, quat)
+        gjk_time, update_time, pairs, max_iter, aabb_pairs, aabb_dropped = gjk_benchmark(groups, pos, quat)
         print(f"[{kind}] GJK {gjk_time * 1000:.2f} ms for {pairs} pairs; "
               f"transform {update_time * 1000:.2f} ms; max_iter {max_iter}", flush=True)
         results[kind] = {
@@ -444,6 +423,8 @@ def main():
             "gjk_ms": gjk_time * 1000.0,
             "transform_ms": update_time * 1000.0,
             "gjk_pairs": int(pairs),
+            "aabb_pairs": int(aabb_pairs),
+            "aabb_dropped": int(aabb_dropped),
             "max_iterations": int(max_iter),
             "pose_build_s": pose_time,
         }

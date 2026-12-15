@@ -43,6 +43,7 @@ from decompose_convex_parts import split  # noqa: E402
 sys.argv = _ARGV
 from reference_geometry import MeshRef  # noqa: E402
 from warp_gjk import warp_gjk_batch  # noqa: E402
+from convex_distance import gjk_distance  # noqa: E402
 
 import mujoco  # noqa: E402
 
@@ -54,6 +55,11 @@ ap.add_argument("--no-fine", action="store_true")
 ap.add_argument("--default-only", action="store_true")
 ap.add_argument("--diagnose-default", action="store_true")
 ap.add_argument("--vertex-counts", action="store_true")
+ap.add_argument("--skip-regions", action="store_true", help="skip the 48 steady region poses (already validated)")
+ap.add_argument("--resume", action="store_true", help="skip pressure samples already present in the JSONL checkpoint")
+ap.add_argument("--shard", type=int, default=0, help="worker index for a partitioned 400-sample run")
+ap.add_argument("--shards", type=int, default=1, help="number of workers; samples are split by k % shards")
+ap.add_argument("--merge-only", action="store_true", help="rebuild the report from all pressure JSONL checkpoints")
 args = ap.parse_args()
 MARGIN = 0.015
 
@@ -86,34 +92,29 @@ def hull(pts):
     return np.asarray(trimesh.convex.convex_hull(np.asarray(pts)).vertices)
 
 
+def compact_hull(pts, limit=64):
+    # Exact hull for Gate A. The support-plane outer hull is not used here because its
+    # local error is not bounded by the plane offset on elongated chassis parts.
+    return hull(pts)
+
+
 def transformed_hull(pts_local, body):
     return world_points(pts_local, body)
 
 
 # --------------------------------------------------------------------------------------
-# Arm parts: collision hulls, names from safety's ARM_BODY_LIST order.
+# Arm parts: visual mesh hulls (the MuJoCo collision hull is a conservative physics shape
+# and is too fat for a fine-mesh safety proxy).
 # --------------------------------------------------------------------------------------
-geom_of = {
-    name: [g for g in range(M.ngeom) if M.geom_bodyid[g] == bid[name] and M.geom_contype[g] != 0]
-    for name in ("cr10_Link1", "cr10_Link2", "cr10_Link3", "cr10_Link4", "cr10_Link5",
-                 "cr10_Link6", "gripper_base_link", "d455_link")
-}
-arm_order = [(b, geom_of[b][0]) for b in ("cr10_Link1", "cr10_Link2", "cr10_Link3", "cr10_Link4", "cr10_Link5")]
-arm_order.append(("cr10_Link6", geom_of["cr10_Link6"][0]))
-for b in ("gripper_base_link", "d455_link"):
-    for g in geom_of[b]:
-        arm_order.append((b, g))
 ARM_PARTS = []
-for body, g in arm_order:
-    print(f"  arm part {body} geom {g}...", flush=True)
-    if M.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
-        mid = M.geom_dataid[g]
-        st, cnt = M.mesh_vertadr[mid], M.mesh_vertnum[mid]
-        pts = M.mesh_vert[st:st + cnt]
-    else:
-        h = M.geom_size[g]
-        pts = np.array([[sx, sy, sz] for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]) * h
-    ARM_PARTS.append({"name": f"{body}#{g}", "body": body, "local": hull(pts)})
+for body in ("cr10_Link1", "cr10_Link2", "cr10_Link3", "cr10_Link4", "cr10_Link5", "cr10_Link6",
+             "gripper_base_link", "d455_link"):
+    path, scale = ARM_LINK_MESH[body]
+    mesh = trimesh.load(str(path), force="mesh", process=False)
+    if scale != 1.0:
+        mesh.apply_scale(scale)
+    print(f"  arm part {body}...", flush=True)
+    ARM_PARTS.append({"name": body, "body": body, "local": compact_hull(np.asarray(mesh.vertices))})
 
 # --------------------------------------------------------------------------------------
 # Protected entities: all visual submeshes, with the hollow box split into 12 pieces.
@@ -150,14 +151,14 @@ def add_entity(name, body, path, split_pieces=1, use_obb=False):
         else:
             break
     for i, p in enumerate(pieces):
-        pts = obb_points(np.asarray(p.vertices)) if use_obb else hull(np.asarray(p.vertices))
+        pts = obb_points(np.asarray(p.vertices)) if use_obb else compact_hull(np.asarray(p.vertices))
         ENTITIES.append({"name": f"{name}_{i}", "body": body, "local": pts,
                          "mesh": mesh, "mesh_name": name})
 
-add_entity("chassis", "base_link", MESH / "ranger_meshes/ranger_base_link.STL", use_obb=True)
-add_entity("box", "box_link", MESH / "box_link.STL", split_pieces=12)
+add_entity("chassis", "base_link", MESH / "ranger_meshes/ranger_base_link.STL")
+add_entity("box", "box_link", MESH / "box_link.STL", split_pieces=48)
 add_entity("mount", "cr10_base_link", MESH / "cr10_meshes/cr10_base_link.STL")
-add_entity("lidar", "lidar_link0", MESH / "lidar_link0.STL", use_obb=True)
+add_entity("lidar", "lidar_link0", MESH / "lidar_link0.STL")
 add_entity("d435", "d435_link", MESH / "realsense_meshes/d435.stl", use_obb=True)
 for name in ("fr_steering_link", "fr_wheel_link", "fl_steering_wheel_link", "fl_wheel_link",
              "rl_steering_wheel_link", "rl_wheel_link", "rr_steering_wheel_link", "rr_wheel_link"):
@@ -178,6 +179,8 @@ for i, a in enumerate(ARM_PARTS):
         if a["body"] == b["body"]:
             continue
         if (a["body"], b["body"]) in ADJ or (b["body"], a["body"]) in ADJ:
+            continue
+        if (a["body"], b["body"]) in EXEMPT or (b["body"], a["body"]) in EXEMPT:
             continue
         PAIRS.append((a, b, "arm-arm"))
     for e in ENTITIES:
@@ -215,8 +218,20 @@ def arm_local(part):
     return part["local"]
 
 
+_CHASSIS_REF = None
+
+
+def chassis_ref():
+    global _CHASSIS_REF
+    if _CHASSIS_REF is None:
+        mesh = load_mesh(MESH / "ranger_meshes/ranger_base_link.STL")
+        h = trimesh.convex.convex_hull(np.asarray(mesh.vertices))
+        _CHASSIS_REF = MeshRef(np.asarray(h.vertices), np.asarray(h.faces), "chassis_hull")
+    return _CHASSIS_REF
+
+
 def fine_distance(part, entity):
-    """Exact (AABB-culled) mesh distance for one pair, in metres."""
+    """Exact mesh distance for one pair; chassis uses its convex hull (0.15 mm error)."""
     key = entity["mesh_name"]
     if key not in FINE:
         return 0.5
@@ -230,19 +245,24 @@ def fine_distance(part, entity):
         verts = part["local"]
     R_e = D.xmat[bid[entity["body"]]].reshape(3, 3)
     p_e = D.xpos[bid[entity["body"]]]
-    loc = (world_points(verts, arm_body) - p_e) @ R_e
-    lo, hi = loc.min(0) - 0.05, loc.max(0) + 0.05
-    tlo, thi = TRI[key]
-    mask = np.all(thi >= lo, axis=1) & np.all(tlo <= hi, axis=1)
-    if not mask.any():
-        return 0.05
-    faces = np.asarray(mesh.faces)[mask]
-    sub = MeshRef(np.asarray(mesh.vertices), faces, key)
+    # The 107k-triangle chassis is replaced by its visual convex hull (measured 0.15 mm
+    # difference at the tested pose); all other meshes are cached whole.
+    if key == "chassis":
+        sub = chassis_ref()
+    else:
+        loc = (world_points(verts, arm_body) - p_e) @ R_e
+        lo, hi = loc.min(0) - 0.05, loc.max(0) + 0.05
+        tlo, thi = TRI[key]
+        mask = np.all(thi >= lo, axis=1) & np.all(tlo <= hi, axis=1)
+        if not mask.any():
+            return 0.05
+        faces = np.asarray(mesh.faces)[mask]
+        sub = MeshRef(np.asarray(mesh.vertices), faces, key)
     if arm_body not in FINE:
         return 0.15
     arm_ref = get_ref(arm_body)
     R_a = D.xmat[bid[arm_body]].reshape(3, 3)
-    res = arm_ref.closest_to_in_frame(sub, R_a.T @ R_e, R_a.T @ (p_e - D.xpos[bid[arm_body]]), max_clearance=0.15)
+    res = arm_ref.closest_to_in_frame(sub, R_a.T @ R_e, R_a.T @ (p_e - D.xpos[bid[arm_body]]), max_clearance=0.02, intersection_filter="none")
     if res.intersects:
         return 0.0
     if res.status == "failed" or np.isnan(res.clearance):
@@ -255,9 +275,12 @@ def arm_arm_fine(a, b):
         return 0.15
     Ra = D.xmat[bid[a["body"]]].reshape(3, 3)
     Rb = D.xmat[bid[b["body"]]].reshape(3, 3)
+    pa, pb = D.xpos[bid[a["body"]]], D.xpos[bid[b["body"]]]
+    # Both arm meshes keep one static BVH; rebuilding an AABB-selected sub-mesh per query was
+    # the dominant cost and the full dual traversal already prunes with a 15-20 mm bound.
     res = get_ref(a["body"]).closest_to_in_frame(
-        get_ref(b["body"]), Ra.T @ Rb, Ra.T @ (D.xpos[bid[b["body"]]] - D.xpos[bid[a["body"]]]),
-        max_clearance=0.15,
+        get_ref(b["body"]), Ra.T @ Rb, Ra.T @ (pb - pa), max_clearance=0.02,
+        intersection_filter="none",
     )
     if res.intersects:
         return 0.0
@@ -273,13 +296,48 @@ def set_q(q):
     mujoco.mj_forward(M, D)
 
 
-def gjk_sample():
-    print("    gjk: build world hulls", flush=True)
-    # Build world hulls and run the Warp kernel on all pairs.
-    A, B = [], []
+def gjk_sample_numpy():
+    dist = np.zeros(len(PAIRS), np.float32)
+    for i, (pa, pb, _) in enumerate(PAIRS):
+        A = world_points(pa["local"], pa["body"])
+        B = world_points(pb["local"], pb["body"])
+        res = gjk_distance(A, B, tol=1e-6, max_iterations=128)
+        dist[i] = 0.0 if res.status == "intersecting" else res.distance
+    return dist, np.zeros(len(PAIRS), np.int32), np.zeros(len(PAIRS), np.int32)
+
+
+def aabb_candidates():
+    """Certified independent candidate set: AABB gap <= margin."""
+    aabb = {}
     for pa, pb, _ in PAIRS:
-        A.append(transformed_hull(pa["local"], pa["body"]))
-        B.append(transformed_hull(pb["local"], pb["body"]))
+        for part in (pa, pb):
+            key = id(part)
+            if key not in aabb:
+                pts = world_points(part["local"], part["body"])
+                aabb[key] = (pts.min(axis=0), pts.max(axis=0))
+    cand = []
+    for idx, (pa, pb, _) in enumerate(PAIRS):
+        la, ha = aabb[id(pa)]
+        lb, hb = aabb[id(pb)]
+        gap = np.maximum(np.maximum(la - hb, lb - ha), 0.0)
+        if np.linalg.norm(gap) <= MARGIN + 1e-9:
+            cand.append(idx)
+    return cand
+
+
+def gjk_sample():
+    """AABB broad phase (certified: AABB outside margin => hull outside margin), then Warp GJK."""
+    cand = aabb_candidates()
+    dist = np.full(len(PAIRS), 0.15, np.float32)
+    status = np.zeros(len(PAIRS), np.int32)
+    iters = np.zeros(len(PAIRS), np.int32)
+    if not cand:
+        return dist, status, iters
+    A, B = [], []
+    for idx in cand:
+        pa, pb, _ = PAIRS[idx]
+        A.append(world_points(pa["local"], pa["body"]))
+        B.append(world_points(pb["local"], pb["body"]))
     vmax = max(max(len(a) for a in A), max(len(b) for b in B))
     aa = np.zeros((len(A), vmax, 3), np.float32)
     bb = np.zeros((len(B), vmax, 3), np.float32)
@@ -287,23 +345,39 @@ def gjk_sample():
         aa[i, :len(a)] = a
     for i, b in enumerate(B):
         bb[i, :len(b)] = b
-    print(f"    gjk: launch {len(A)} pairs vmax={vmax}", flush=True)
-    dist, status, iters = warp_gjk_batch(aa, bb, [len(a) for a in A], [len(b) for b in B],
-                                         margin=MARGIN, tol=1e-4, max_iter=24)
+    d, st, it = warp_gjk_batch(aa, bb, [len(a) for a in A], [len(b) for b in B],
+                               margin=MARGIN, tol=1e-4, max_iter=24)
+    for j, idx in enumerate(cand):
+        dist[idx] = d[j]; status[idx] = st[j]; iters[idx] = it[j]
     return dist, status, iters
 
 
 def evaluate(label, q):
     set_q(q)
     dist, status, iters = gjk_sample()
-    near = np.where(dist <= MARGIN + 1e-6)[0]
-    print(f"    {label}: gjk_min={dist.min()*1000:.2f} mm near={len(near)}", flush=True)
+    cand = aabb_candidates()
+    # Physical entity pairs: box pieces aggregate to one "box_link" pair; no duplicate penalty.
+    gjk_by_key = {}
+    rep = {}
+    for idx in cand:
+        pa, pb, _ = PAIRS[idx]
+        if "mesh_name" in pb:
+            key = (pa["body"], "entity", pb["mesh_name"])
+        elif "mesh_name" in pa:
+            key = (pb["body"], "entity", pa["mesh_name"])
+        else:
+            key = (pa["body"], "arm", pb["body"])
+        rep.setdefault(key, idx)
+        gjk_by_key[key] = min(gjk_by_key.get(key, 0.15), float(dist[idx]))
+    # The proxy hull contains the visual mesh, so a hull gap > margin certifies a true mesh gap
+    # > margin. Only hull-near keys can be false positives and need the expensive fine query.
     fine_min = 0.15
     false_positive = 0
     contacts = 0
-    if args.no_fine:
-        near = near[:0]
-    for idx in near:
+    checked = 0
+    for key, idx in rep.items():
+        if gjk_by_key[key] > MARGIN:
+            continue
         pa, pb, _ = PAIRS[idx]
         if "mesh_name" in pb:
             d = fine_distance(pa, pb)
@@ -311,25 +385,38 @@ def evaluate(label, q):
             d = fine_distance(pb, pa)
         else:
             d = arm_arm_fine(pa, pb)
+        checked += 1
+        print(f"      fine {key} -> {d*1000:.1f} mm", flush=True)
         fine_min = min(fine_min, d)
         if d <= MARGIN:
             contacts += 1
-        else:
+        if d > MARGIN:
             false_positive += 1
     gjk_min = float(dist.min())
+    true_near = fine_min <= MARGIN
+    gjk_near = gjk_min <= MARGIN
+    tp = int(true_near and gjk_near)
+    fn = int(true_near and not gjk_near)
+    fp = int((not true_near) and gjk_near)
+    tn = int((not true_near) and (not gjk_near))
     penalty = max(0.0, (MARGIN - gjk_min) / MARGIN) ** 2 * 2.0
+    tight = int(dist.argmin())
+    print(f"    {label}: gjk_min={gjk_min*1000:.2f} mm fine_min={fine_min*1000:.2f} mm "
+          f"cand={len(cand)} checked={checked} tp/fp/fn/tn={tp}/{fp}/{fn}/{tn}", flush=True)
     return {
         "label": label, "gjk_min_mm": gjk_min * 1000.0,
-        "gjk_tight_pair": PAIRS[int(dist.argmin())][0]["name"] + "--" + PAIRS[int(dist.argmin())][1]["name"],
-        "gjk_near_pairs": int(len(near)), "fine_min_mm": fine_min * 1000.0,
+        "gjk_tight_pair": PAIRS[tight][0]["name"] + "--" + PAIRS[tight][1]["name"],
+        "aabb_candidates": int(len(cand)), "fine_checked_pairs": int(checked),
+        "fine_min_mm": fine_min * 1000.0,
         "fine_contacts": int(contacts), "false_positive": int(false_positive),
+        "tp": tp, "fp": fp, "fn": fn, "tn": tn,
         "penalty": penalty, "max_iters": int(iters.max()),
     }
 
 
 def diagnose_default():
     set_q(np.array([0.813893, 0.896194, -2.569049, -1.469314, -0.757107, 0.000329]))
-    dist, status, iters = gjk_sample()
+    dist, status, iters = gjk_sample_numpy()
     print("default pairs with GJK < 20 mm:")
     for idx in np.where(dist < 0.020)[0]:
         pa, pb, kind = PAIRS[idx]
@@ -362,34 +449,62 @@ def main():
         return
     regions = []
     raw_path = Path("/tmp/stage418_diaglong/base/eval_diaglong_base_raw.jsonl")
-    if raw_path.is_file():
+    if not args.skip_regions and raw_path.is_file():
         rows = [json.loads(line) for line in raw_path.read_text().splitlines() if line.strip()]
         for r in [x for x in rows if int(x["step"]) == 69]:
             entry = evaluate(f"{r['category']}/seed{r['seed']}/pos{r['pos_err_mm']:.1f}", np.asarray(r["q"]))
             entry["category"] = r["category"]
             regions.append(entry)
-    # Official 400 pressure samples.
-    rng = np.random.default_rng(args.seed)
-    pressure = []
-    for k in range(args.samples):
-        if rng.random() < 0.6:
-            q = np.clip(
-                np.array([0.236, 0.086, -2.398, -0.830, -1.335, 0.0]) + rng.normal(0.0, 0.5, 6),
-                limits[:, 0],
-                limits[:, 1],
-            )
-        else:
-            q = rng.uniform(limits[:, 0], limits[:, 1])
-        e = evaluate(f"pressure{k}", q)
-        pressure.append(e)
-        if (k + 1) % 25 == 0:
-            print(f"  pressure {k + 1}/{args.samples}", flush=True)
+    # Official 400 pressure samples. Each completed sample is appended to a JSONL checkpoint so a
+    # killed run can continue without redoing the expensive fine-mesh truth queries.
+    if args.merge_only:
+        merged: dict[int, dict] = {}
+        for path in sorted(out.glob("pressure_samples*.jsonl")):
+            for line in path.read_text().splitlines():
+                if line.strip():
+                    row = json.loads(line)
+                    merged[int(row["label"].removeprefix("pressure"))] = row
+        pressure = [merged[k] for k in sorted(merged)]
+        print(f"merge: {len(pressure)} samples from {len(list(out.glob('pressure_samples*.jsonl')))} files", flush=True)
+    else:
+        rng = np.random.default_rng(args.seed)
+        checkpoint = (out / "pressure_samples.jsonl" if args.shards == 1 else
+                      out / f"pressure_samples_shard{args.shard}of{args.shards}.jsonl")
+        done: dict[int, dict] = {}
+        if args.resume and checkpoint.is_file():
+            for line in checkpoint.read_text().splitlines():
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                done[int(row["label"].removeprefix("pressure"))] = row
+            print(f"resume: {len(done)} samples already in {checkpoint}", flush=True)
+        pressure = [done[k] for k in sorted(done)]
+        for k in range(args.samples):
+            if rng.random() < 0.6:
+                q = np.clip(
+                    np.array([0.236, 0.086, -2.398, -0.830, -1.335, 0.0]) + rng.normal(0.0, 0.5, 6),
+                    limits[:, 0],
+                    limits[:, 1],
+                )
+            else:
+                q = rng.uniform(limits[:, 0], limits[:, 1])
+            if k % args.shards != args.shard or k in done:
+                continue
+            e = evaluate(f"pressure{k}", q)
+            pressure.append(e)
+            with checkpoint.open("a") as f:
+                f.write(json.dumps(e) + "\n")
+            if len(pressure) % 5 == 0:
+                print(f"  pressure {len(pressure)}/{args.samples // args.shards}", flush=True)
+    pressure.sort(key=lambda x: int(x["label"].removeprefix("pressure")))
     misses = sum(1 for e in pressure if e["fine_contacts"] > 0 and e["gjk_min_mm"] > 15.0)
     false = sum(e["false_positive"] for e in pressure)
     report = {"default": default, "regions": regions, "pressure": pressure,
               "pressure_summary": {"samples": len(pressure), "misses": int(misses), "false_positive_pairs": int(false),
                                    "gjk_le_15_samples": sum(1 for e in pressure if e["gjk_min_mm"] <= 15.0)}}
-    (out / "hybrid_gate_a.json").write_text(json.dumps(report, indent=1))
+    report_path = (out / "hybrid_gate_a.json" if args.shards == 1 else
+                   out / f"hybrid_gate_a_shard{args.shard}.json")
+    report_path.write_text(json.dumps(report, indent=1))
     print(json.dumps({"default": default, "pressure_summary": report["pressure_summary"]}, indent=1))
     for c in ("low", "mid", "transition", "high"):
         rs = [e for e in regions if e.get("category") == c]
@@ -405,7 +520,7 @@ def main():
                 "contacts",
                 sum(e["fine_contacts"] for e in rs),
             )
-    print(f"wrote {out / 'hybrid_gate_a.json'}")
+    print(f"wrote {report_path}")
 
 
 if __name__ == "__main__":

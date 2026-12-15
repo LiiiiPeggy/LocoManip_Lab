@@ -273,3 +273,54 @@ of copying stage history here.
   require multi-convex decomposition of the arm links (and tighter chassis/box proxies). The
   400-sample + default/low 12/12 fine Gate A is not complete; do not claim 0 misses or zero
   penalty.
+
+- **The Stage 4.18 arm false contacts came from the MuJoCo collision hull, not the visual
+  mesh (2026-12-10).** Using visual-mesh hulls for Link1-6/gripper/d455 fixes Link2-base/mount/
+  box false contacts. For the hollow top box, a 48-piece convex split is needed at the extreme
+  high poses (12/24/32 pieces still gave 0-11 mm; 48 gave 49.9 mm). With visual arm hulls,
+  box 48, visual chassis/lidar hulls, and fixed adjacency exemptions, the 48 region steady
+  poses all have zero clearance penalty (default 21.83 mm; low min 15.36; mid 15.95;
+  transition 19.08; high 16.39). The 400-sample run is still pending.
+- **The 64-direction support-plane outer hull is not a 0.3-0.8 mm envelope.** Measured local
+  outer error: Link2 50.3 mm, chassis 131.6 mm, wheel 18.7 mm (p99 43.6/121.1/14.6). Its 5.7%
+  model benchmark is invalid; do not use it for Gate A. Exact-hull Warp is +17.4% on model.
+
+- **Stage 4.18 AABB broad phase meets the model performance target on the 56-part benchmark
+  (2026-12-10).** At 4096 envs, AABB culling drops 3,436/5,086 model candidates and
+  10,326/24,906 random candidates. Model: GJK 13.16 ms + transform 5.49 ms = 18.65 ms extra
+  (6.7% of 276.85 ms), meeting <10%; random 202.4 ms extra (73.1%). The full hybrid Gate A is
+  still blocked: 400 exact-fine classification was stopped at 154/400 because MeshRef on the
+  AABB subsets costs ~4 s/sample. Region steady poses already have zero penalty (default
+  21.83, low 15.36, mid 15.95, transition 19.08, high 16.39). The 64-direction outer hull is
+  invalid (Link2 50 mm, chassis 132 mm, wheel 19 mm local error). No safety.py change, no
+  training.
+
+- **The 400-sample Hybrid Gate A is complete (2026-12-13).** Frozen visual arm hulls, 48-piece
+  box, visual chassis/mount/lidar/d435 and eight wheel/steering hulls, fixed flange
+  exemptions. Independent AABB-culled fine truth: **0 misses**; 127/1,152 near-pair false
+  positives at 15 mm (11.0%), 36/400 extreme-random samples with a conservative penalty.
+  Default and all 12/12 low/mid/transition/high steady poses have penalty 0. Artifacts:
+  `outputs/stage418/hybrid_gate_a/`.
+- **Hybrid performance fails the model env-step gate despite fast standalone GJK
+  (2026-12-13).** At 4096 envs, 10 iterations, weights-only model_18000: old box proxy
+  6.43 s/iteration, Hybrid 7.95 s = +23.6% (+63 ms/step), above the ≤10% model gate. The
+  training-like query set is 56.8 ms standalone vs 16.2 ms old, but the in-env Warp launch
+  waits for PhysX, so the standalone 34 ms is not the env-step delta.
+- **Stage 4.19 resumes by iteration, not by replaying the checkpoint (2026-12-13).** The
+  stock RSL-RL runner starts at the checkpoint's own `iter`, so `--max_iterations 20000`
+  would repeat iteration 499 and yield 19,999 new iterations. `scripts/rsl_rl/train.py` now
+  has `--resume_next_iteration`, which sets the counter to `loaded_iter + 1`; the Stage 4.19
+  run starts at 500 and covers 500–20499. Task `RANGER-CR10-TELEOP-S419` uses
+  `RangerCr10Stage419PPORunnerCfg` (`stage419_hybrid_precision_20k_seed42`, save 250).
+- **Long jobs must be detached from the agent shell.** The Stage 4.19 background shell was
+  killed at session teardown after iteration 12485 (last checkpoint `model_12250.pt`). Resume
+  with `setsid env PPO_METRIC_JSONL=... python ... --resume --load_run <run> --checkpoint
+  model_12250.pt --resume_next_iteration --max_iterations 8249`; do not rely on a background
+  Bash task for multi-hour runs.
+- **Hybrid Control_ProxyFixed is a large control win at a 28.2% wall-time cost
+  (2026-12-13).** The same 500-iteration protocol as old Box Control (4096 envs, seed 42,
+  weights-only model_18000, LR 3.3e-5) gives selection 50/5 37.9%→74.4%, 30/2 10.4%→36.7%,
+  pos 69.34→65.45 mm, rot 8.21→4.88°, default 6 s hold 96.8→81.2 mm, low 113.1→100.1 mm,
+  high 50/5 43.3%→80.0%; high_60 success 92.8%→93.3% with pos +7.4 mm. Training time
+  3322→4259 s (+28.2%), throughput -22.0%. Hybrid is imported by `safety.py`; no 20k and no
+  FINAL-ONLY Hold-out.

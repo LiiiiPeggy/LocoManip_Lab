@@ -119,6 +119,44 @@ for _suffix, _cls in (
         },
     )
 
+# Stage 4.18 Gate 0: stable weights-only resume, no reward change.
+gym.register(
+    id="RANGER-CR10-TELEOP-S418-GATE0",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.teleop_precision_env_cfg:RangerCr10TeleopPrecisionEnvCfg",
+        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:RangerCr10Stage418Gate0PPORunnerCfg",
+    },
+)
+
+# Stage 4.19: formal 20k run, same precision env and Hybrid safety proxy.
+gym.register(
+    id="RANGER-CR10-TELEOP-S419",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.teleop_precision_env_cfg:RangerCr10TeleopPrecisionEnvCfg",
+        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:RangerCr10Stage419PPORunnerCfg",
+    },
+)
+
+# Stage 4.18 Gate 1: M1 default, M2 pose-sync, M3 combo (same runner).
+for _suffix, _cls in (
+    ("M1", "Stage418M1DefaultEnvCfg"),
+    ("M2", "Stage418M2PoseSyncEnvCfg"),
+    ("M3", "Stage418M3ComboEnvCfg"),
+):
+    gym.register(
+        id=f"RANGER-CR10-TELEOP-S418-{_suffix}",
+        entry_point="isaaclab.envs:ManagerBasedRLEnv",
+        disable_env_checker=True,
+        kwargs={
+            "env_cfg_entry_point": f"{__name__}.teleop_stage418_env_cfg:{_cls}",
+            "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:RangerCr10Stage418PPORunnerCfg",
+        },
+    )
+
 gym.register(
     id="RANGER-CR10-TELEOP-WBC-Play",
     entry_point="isaaclab.envs:ManagerBasedRLEnv",

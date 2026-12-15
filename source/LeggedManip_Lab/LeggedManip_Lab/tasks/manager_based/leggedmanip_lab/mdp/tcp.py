@@ -229,3 +229,74 @@ def orientation_command_world_error(
 
     _, tcp_quat_w = tcp_pose_w(asset, asset_cfg.body_ids[0])
     return quat_error_magnitude(tcp_quat_w, target_quat_w)
+
+
+# ---------------------------------------------------------------------------------------
+# Stage 4.18 precision mechanisms (reward terms; no observation/action change)
+# ---------------------------------------------------------------------------------------
+def _default_target_gate(env, command_name, default_pos_b, sigma_target):
+    command = env.command_manager.get_command(command_name)
+    default = torch.tensor(default_pos_b, device=env.device, dtype=command.dtype)
+    distance = torch.norm(command[:, :3] - default, dim=1)
+    return torch.exp(-torch.square(distance / sigma_target))
+
+
+def tcp_default_near_action_l2(
+    env: ManagerBasedEnv,
+    command_name: str,
+    default_pos_b: tuple[float, float, float],
+    sigma_target: float = 0.05,
+    arm_action_start: int = 2,
+    arm_action_dim: int = 6,
+) -> torch.Tensor:
+    """Arm action magnitude, gated to targets close to the default TCP (M1_Default).
+
+    At the exact default this is ``||a_arm||^2``; the gate falls off with the target's
+    distance from the default, so far-workspace targets are unaffected. Reward weight is
+    negative (penalty). It is intentionally a soft action regulariser, not a hard clamp.
+    """
+    gate = _default_target_gate(env, command_name, default_pos_b, sigma_target)
+    action = env.action_manager.action[:, arm_action_start : arm_action_start + arm_action_dim]
+    return gate * torch.sum(torch.square(action), dim=1)
+
+
+def tcp_default_near_position_exp(
+    env: ManagerBasedEnv,
+    command_name: str,
+    asset_cfg: SceneEntityCfg,
+    default_pos_b: tuple[float, float, float],
+    sigma_target: float = 0.05,
+    sigma_pos: float = 0.03,
+    base_body_name: str = "base_link",
+) -> torch.Tensor:
+    """Narrow position kernel, active only for targets near the default (M1_Default)."""
+    asset: Articulation = env.scene[asset_cfg.name]
+    command = env.command_manager.get_command(command_name)
+    base_ids, _ = asset.find_bodies(base_body_name)
+    tcp_pos_b, _ = tcp_pose_b(asset, asset_cfg.body_ids[0], base_ids[0])
+    gate = _default_target_gate(env, command_name, default_pos_b, sigma_target)
+    error = torch.norm(tcp_pos_b - command[:, :3], dim=1)
+    return gate * torch.exp(-torch.square(error / sigma_pos))
+
+
+def tcp_pose_sync_exp(
+    env: ManagerBasedEnv,
+    command_name: str,
+    asset_cfg: SceneEntityCfg,
+    sigma_pos: float = 0.045,
+    sigma_rot: float = 0.09,
+    base_body_name: str = "base_link",
+) -> torch.Tensor:
+    """Joint position-orientation gate: reward only when both are inside their kernels.
+
+    ``exp(-(d/sigma_pos)^2) * exp(-(theta/sigma_rot)^2)`` -- unlike separate linear terms,
+    a good position cannot compensate for a bad orientation (or the reverse). The default
+    sigmas are 45 mm and 0.09 rad (~5.2 deg); weight is positive and modest.
+    """
+    asset: Articulation = env.scene[asset_cfg.name]
+    command = env.command_manager.get_command(command_name)
+    base_ids, _ = asset.find_bodies(base_body_name)
+    tcp_pos_b, tcp_quat_b = tcp_pose_b(asset, asset_cfg.body_ids[0], base_ids[0])
+    pos_error = torch.norm(tcp_pos_b - command[:, :3], dim=1)
+    rot_error = quat_error_magnitude(tcp_quat_b, command[:, 3:7])
+    return torch.exp(-torch.square(pos_error / sigma_pos)) * torch.exp(-torch.square(rot_error / sigma_rot))

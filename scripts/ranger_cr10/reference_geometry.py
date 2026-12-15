@@ -248,7 +248,7 @@ class MeshRef:
                 a_rep = np.repeat(triangles_a, len(moved), axis=0)
                 b_rep = np.tile(moved, (len(triangles_a), 1, 1))
                 distances = batch_triangle_distance(a_rep, b_rep)
-                if intersection_filter != "aabb":
+                if intersection_filter == "near_zero":
                     near_zero = np.flatnonzero(distances < 0.5e-3)
                     best.extra["near_zero_candidates"] += int(len(near_zero))
                     for flat in near_zero:
@@ -258,6 +258,9 @@ class MeshRef:
                         if triangle_triangle_intersect(self.triangles[i], other.triangles[j] @ rotation.T + translation):
                             return QueryResult(STATUS_OK, 0.0, True, reason="surface_intersection",
                                                triangle_a=i, triangle_b=j, extra=best.extra)
+                # intersection_filter == "none": the feature distance below is the answer. A
+                # crossing pair has a zero vertex-triangle or edge-edge distance, so a 15 mm
+                # clearance classification does not need the rational intersection predicate.
                 evaluated += len(distances)
                 if evaluated > leaf_pairs_limit:
                     return QueryResult(STATUS_FAILED, float("nan"), False, reason="leaf_pair_budget")

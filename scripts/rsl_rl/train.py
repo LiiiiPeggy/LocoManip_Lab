@@ -63,6 +63,16 @@ parser.add_argument(
     ),
 )
 parser.add_argument(
+    "--resume_next_iteration",
+    action="store_true",
+    default=False,
+    help=(
+        "With full resume, continue at checkpoint_iteration + 1. The runner otherwise replays the "
+        "checkpoint's own iteration, which is correct for an interrupted run but not for a "
+        "deliberate 'N new iterations' continuation."
+    ),
+)
+parser.add_argument(
     "--ray-proc-id", "-rid", type=int, default=None, help="Automatically configured by Ray integration, otherwise None."
 )
 # append RSL-RL cli arguments
@@ -254,6 +264,9 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
         else:
             # load previously trained model
             runner.load(resume_path)
+            if args_cli.resume_next_iteration:
+                runner.current_learning_iteration += 1
+                print(f"[INFO]: resuming at iteration {runner.current_learning_iteration}")
 
     # dump the configuration into log-directory
     dump_yaml(os.path.join(log_dir, "params", "env.yaml"), env_cfg)

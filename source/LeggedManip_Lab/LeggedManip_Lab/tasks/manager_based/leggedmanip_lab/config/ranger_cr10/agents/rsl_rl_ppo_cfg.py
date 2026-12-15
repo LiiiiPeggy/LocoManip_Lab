@@ -165,6 +165,36 @@ class RangerCr10TeleopStage417PPORunnerCfg(RangerCr10TeleopPrecisionPPORunnerCfg
     save_interval = 250
 
 
+# Stage 4.18 Gate 0: stable weights-only resume from Stage 4.16 model_18000.
+@configclass
+class RangerCr10Stage418Gate0PPORunnerCfg(RangerCr10TeleopPrecisionPPORunnerCfg):
+    experiment_name = "stage418_gate0"
+    max_iterations = 500
+    save_interval = 250
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        # Match the Stage 4.16 final adaptive LR instead of restarting at 1e-4. Gate 0
+        # requires the first-update KL < 0.2; 4096 envs are used for the same reason.
+        self.algorithm.learning_rate = 3.3e-5
+
+
+# Stage 4.18 Gate 1: same stable resume as Gate 0; only the env reward/sampling changes.
+@configclass
+class RangerCr10Stage418PPORunnerCfg(RangerCr10Stage418Gate0PPORunnerCfg):
+    experiment_name = "stage418_m"
+    max_iterations = 500
+    save_interval = 250
+
+
+# Stage 4.19: 20k formal run from the 500-iteration Hybrid Control_ProxyFixed checkpoint.
+@configclass
+class RangerCr10Stage419PPORunnerCfg(RangerCr10Stage418Gate0PPORunnerCfg):
+    experiment_name = "stage419_hybrid_precision_20k_seed42"
+    max_iterations = 20000
+    save_interval = 250
+
+
 # Flat -- fixed-base baseline (the chassis is braked).
 @configclass
 class RangerCr10FlatPPORunnerCfg(RslRlOnPolicyRunnerCfg):

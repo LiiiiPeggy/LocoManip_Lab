@@ -52,4 +52,7 @@ from .tcp import (  # noqa: F401
     position_command_world_error_exp,
     tcp_orientation_command_b_error,
     tcp_position_command_b_error_exp,
+    tcp_default_near_action_l2,
+    tcp_default_near_position_exp,
+    tcp_pose_sync_exp,
 )

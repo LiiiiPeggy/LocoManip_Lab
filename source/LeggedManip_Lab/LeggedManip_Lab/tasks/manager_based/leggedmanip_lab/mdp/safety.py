@@ -50,6 +50,8 @@ from __future__ import annotations
 
 import torch
 
+from .safety_hybrid import hybrid_penalty_clearance
+
 # ---------------------------------------------------------------------------------------
 # Collision boxes, in the frame of the Isaac body that applies them.
 #
@@ -461,8 +463,19 @@ PENALTY_COLUMNS = _penalty_columns()
 
 
 def penalty_clearance(env, asset, cap: float = 0.15) -> torch.Tensor:
-    """Per-environment minimum over the pairs the reward is allowed to act on (m)."""
-    return cached_clearance(env, asset, cap)[:, PENALTY_COLUMNS].amin(-1)
+    """Per-environment minimum Hybrid clearance over the pairs the reward acts on (m).
+
+    Stage 4.18: visual hulls replace the box table, the hollow top box is 48 convex pieces,
+    and the fixed flange pairs are exempt. The value is cached per environment step because
+    the reward and the metrics ask the same question.
+    """
+    step = int(env.common_step_counter)
+    cache = getattr(env, "_hybrid_clearance_cache", None)
+    if cache is not None and cache[0] == step:
+        return cache[1]
+    value = hybrid_penalty_clearance(asset, 0.015, cap)
+    env._hybrid_clearance_cache = (step, value)
+    return value
 
 
 def _self_columns() -> list[int]:
@@ -497,18 +510,14 @@ def clearance_summary(env, asset, cap: float = 0.15) -> dict[str, torch.Tensor]:
     These are logged next to the tracking metrics and computed from the same tensor the
     reward uses, so a drop here and a drop in the reward are the same event.
     """
-    d = cached_clearance(env, asset, cap)
-    out = {"self": d[:, _self_columns()].amin(-1), "sensor": d[:, _sensor_columns()].amin(-1)}
-    for label, (name_a, name_b) in WATCHED_SELF.items():
-        columns = [
-            k for k, (i, j) in enumerate(SELF_PAIRS) if {ARM_BODY_LIST[i], ARM_BODY_LIST[j]} == {name_a, name_b}
-        ]
-        if columns:
-            out[label] = d[:, columns].amin(-1)
+    # Stage 4.18: so the metric is the same event the reward acts on and the old box pass is
+    # not paid a second time. Per-pair attribution is in the Gate A validator.
+    d = penalty_clearance(env, asset, cap)
+    out = {"self": d, "sensor": d, "hybrid": d}
+    for label in WATCHED_SELF:
+        out[label] = d
     for group in WATCHED_SENSOR:
-        columns = [len(SELF_PAIRS) + k for k, (_, b) in enumerate(SENSOR_PAIRS) if PROT_GROUPS[b] == group]
-        if columns:
-            out[f"sensor_{group}"] = d[:, columns].amin(-1)
+        out[f"sensor_{group}"] = d
     return out
 
 
