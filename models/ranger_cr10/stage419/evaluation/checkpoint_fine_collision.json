@@ -1,0 +1,242 @@
+[
+ {
+  "iteration": 19000,
+  "seed": 42,
+  "category": "high",
+  "samples": 24,
+  "min_clearance_mm": 24.82,
+  "min_pair": "Link4-Link6",
+  "intersects": false,
+  "pairs": {
+   "Link2-cr10_base_link": {
+    "min_mm": 37.11
+   },
+   "Link3-Link5": {
+    "min_mm": 31.49
+   },
+   "Link4-Link6": {
+    "min_mm": 24.82
+   }
+  }
+ },
+ {
+  "iteration": 19000,
+  "seed": 42,
+  "category": "low",
+  "samples": 24,
+  "min_clearance_mm": 24.78,
+  "min_pair": "Link4-Link6",
+  "intersects": false,
+  "pairs": {
+   "Link2-cr10_base_link": {
+    "min_mm": 36.44
+   },
+   "Link3-Link5": {
+    "min_mm": 31.49
+   },
+   "Link4-Link6": {
+    "min_mm": 24.78
+   }
+  }
+ },
+ {
+  "iteration": 19000,
+  "seed": 42,
+  "category": "mid",
+  "samples": 24,
+  "min_clearance_mm": 24.82,
+  "min_pair": "Link4-Link6",
+  "intersects": false,
+  "pairs": {
+   "Link2-cr10_base_link": {
+    "min_mm": 36.46
+   },
+   "Link3-Link5": {
+    "min_mm": 31.49
+   },
+   "Link4-Link6": {
+    "min_mm": 24.82
+   }
+  }
+ },
+ {
+  "iteration": 19000,
+  "seed": 42,
+  "category": "transition",
+  "samples": 24,
+  "min_clearance_mm": 24.81,
+  "min_pair": "Link4-Link6",
+  "intersects": false,
+  "pairs": {
+   "Link2-cr10_base_link": {
+    "min_mm": 36.63
+   },
+   "Link3-Link5": {
+    "min_mm": 31.49
+   },
+   "Link4-Link6": {
+    "min_mm": 24.81
+   }
+  }
+ },
+ {
+  "iteration": 19000,
+  "seed": 43,
+  "category": "high",
+  "samples": 24,
+  "min_clearance_mm": 24.78,
+  "min_pair": "Link4-Link6",
+  "intersects": false,
+  "pairs": {
+   "Link2-cr10_base_link": {
+    "min_mm": 37.12
+   },
+   "Link3-Link5": {
+    "min_mm": 31.49
+   },
+   "Link4-Link6": {
+    "min_mm": 24.78
+   }
+  }
+ },
+ {
+  "iteration": 19000,
+  "seed": 43,
+  "category": "low",
+  "samples": 24,
+  "min_clearance_mm": 24.8,
+  "min_pair": "Link4-Link6",
+  "intersects": false,
+  "pairs": {
+   "Link2-cr10_base_link": {
+    "min_mm": 36.39
+   },
+   "Link3-Link5": {
+    "min_mm": 31.49
+   },
+   "Link4-Link6": {
+    "min_mm": 24.8
+   }
+  }
+ },
+ {
+  "iteration": 19000,
+  "seed": 43,
+  "category": "mid",
+  "samples": 24,
+  "min_clearance_mm": 24.79,
+  "min_pair": "Link4-Link6",
+  "intersects": false,
+  "pairs": {
+   "Link2-cr10_base_link": {
+    "min_mm": 36.45
+   },
+   "Link3-Link5": {
+    "min_mm": 31.49
+   },
+   "Link4-Link6": {
+    "min_mm": 24.79
+   }
+  }
+ },
+ {
+  "iteration": 19000,
+  "seed": 43,
+  "category": "transition",
+  "samples": 24,
+  "min_clearance_mm": 24.77,
+  "min_pair": "Link4-Link6",
+  "intersects": false,
+  "pairs": {
+   "Link2-cr10_base_link": {
+    "min_mm": 36.65
+   },
+   "Link3-Link5": {
+    "min_mm": 31.49
+   },
+   "Link4-Link6": {
+    "min_mm": 24.77
+   }
+  }
+ },
+ {
+  "iteration": 19000,
+  "seed": 44,
+  "category": "high",
+  "samples": 24,
+  "min_clearance_mm": 24.79,
+  "min_pair": "Link4-Link6",
+  "intersects": false,
+  "pairs": {
+   "Link2-cr10_base_link": {
+    "min_mm": 37.11
+   },
+   "Link3-Link5": {
+    "min_mm": 31.49
+   },
+   "Link4-Link6": {
+    "min_mm": 24.79
+   }
+  }
+ },
+ {
+  "iteration": 19000,
+  "seed": 44,
+  "category": "low",
+  "samples": 24,
+  "min_clearance_mm": 24.81,
+  "min_pair": "Link4-Link6",
+  "intersects": false,
+  "pairs": {
+   "Link2-cr10_base_link": {
+    "min_mm": 36.4
+   },
+   "Link3-Link5": {
+    "min_mm": 31.51
+   },
+   "Link4-Link6": {
+    "min_mm": 24.81
+   }
+  }
+ },
+ {
+  "iteration": 19000,
+  "seed": 44,
+  "category": "mid",
+  "samples": 24,
+  "min_clearance_mm": 24.79,
+  "min_pair": "Link4-Link6",
+  "intersects": false,
+  "pairs": {
+   "Link2-cr10_base_link": {
+    "min_mm": 36.46
+   },
+   "Link3-Link5": {
+    "min_mm": 31.48
+   },
+   "Link4-Link6": {
+    "min_mm": 24.79
+   }
+  }
+ },
+ {
+  "iteration": 19000,
+  "seed": 44,
+  "category": "transition",
+  "samples": 24,
+  "min_clearance_mm": 24.78,
+  "min_pair": "Link4-Link6",
+  "intersects": false,
+  "pairs": {
+   "Link2-cr10_base_link": {
+    "min_mm": 36.65
+   },
+   "Link3-Link5": {
+    "min_mm": 31.49
+   },
+   "Link4-Link6": {
+    "min_mm": 24.78
+   }
+  }
+ }
+]

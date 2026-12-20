@@ -1,0 +1,30 @@
+{
+ "policy": "/home/ubuntu/locomani/LocoManip_Lab/logs/rsl_rl/stage419_hybrid_precision_20k_seed42/2026-12-15_19-28-52_hybrid_20k_resume/model_19000.pt",
+ "config": "/tmp/config_stage419_19000.yaml",
+ "default_tcp": [
+  0.6998,
+  -0.065,
+  0.4727
+ ],
+ "default_q": [
+  0.813893,
+  0.896194,
+  -2.569049,
+  -1.469314,
+  -0.757107,
+  0.000329
+ ],
+ "default_actual_tcp": [
+  0.7054936067645499,
+  -0.06797786860882592,
+  0.4707960947510379
+ ],
+ "default_tcp_y_from_centerline_mm": -67.97786860882591,
+ "default_lateral_offset_from_authored_mm": -2.977868608825915,
+ "default_tool_z_dot_base_x": 0.9999871223890919,
+ "default_pos_err_mm": 6.701471080127444,
+ "default_rot_err_deg": 0.30743321661549594,
+ "phases": 15,
+ "rows": 619,
+ "note": "Open-loop keyboard test; fine collision is checked separately. The two default offsets are: TCP y from the chassis centreline, and the change from the authored -0.065 m default."
+}

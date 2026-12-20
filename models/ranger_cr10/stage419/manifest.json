@@ -1,0 +1,378 @@
+{
+ "stage": "4.19",
+ "status": "candidate (not formally released, not tagged, default deployment unchanged)",
+ "branch": "rangercr10-teleop",
+ "task": "RANGER-CR10-TELEOP-S419",
+ "run_dir": "logs/rsl_rl/stage419_hybrid_precision_20k_seed42/2026-12-15_19-28-52_hybrid_20k_resume",
+ "initial_run_dir": "logs/rsl_rl/stage419_hybrid_precision_20k_seed42/2026-12-13_19-35-39_hybrid_20k",
+ "published_dir": "models/ranger_cr10/stage419",
+ "files": [
+  {
+   "file": "model_19000.pt",
+   "role": "selected",
+   "iteration": 19000,
+   "sha256": "755ae14bfcb944a07cb842c6804ce6a69907acf60938ee02ce411a664e2e175e",
+   "size_bytes": 5125504
+  },
+  {
+   "file": "model_20499.pt",
+   "role": "final_not_recommended",
+   "iteration": 20499,
+   "sha256": "f26ded7d845afaf2842ac0aabcfd61dd3ebcb82c33f708ceb647d5f19b6176d3",
+   "size_bytes": 5125504
+  }
+ ],
+ "configs": {
+  "agent": {
+   "file": "models/ranger_cr10/stage419/configs/agent.yaml",
+   "sha256": "67f7b9ebb5ff6d3fb00acab3887b3c3d1f8edf297304522651fec0d36fe0889f",
+   "size_bytes": 1854
+  },
+  "env": {
+   "file": "models/ranger_cr10/stage419/configs/env.yaml",
+   "sha256": "e84c6d49676e9d8a888836a469097bb03e1c452fa53c9fc48e84cb4cb56b8848",
+   "size_bytes": 49483
+  },
+  "initial_run_agent": {
+   "file": "models/ranger_cr10/stage419/configs/initial_run_agent.yaml",
+   "sha256": "d011439f68630117f27736143ace6c291c6605b484e0f20292a4257e3b127adc",
+   "size_bytes": 1835
+  },
+  "initial_run_env": {
+   "file": "models/ranger_cr10/stage419/configs/initial_run_env.yaml",
+   "sha256": "3d96f62e0c9535d2e2fde0a586836d73ed02d09a1ee01746aa2b6ff6b4a2127c",
+   "size_bytes": 49476
+  },
+  "note": "agent.yaml/env.yaml are the resumed run that produced model_19000 and model_20499 (max_iterations 8249 from iteration 12251); initial_run_* are the first 11,750-iteration run (500-12249)."
+ },
+ "git": {
+  "audited_head": "e21e1c7",
+  "run_snapshot_diff": {
+   "file": "logs/rsl_rl/stage419_hybrid_precision_20k_seed42/2026-12-15_19-28-52_hybrid_20k_resume/git/LocoManip_Lab.diff",
+   "sha256": "ba307bc2ec3170e45bcd9ac0e2372cf19df3a2ef5e9e6452009ad85286921ba9",
+   "size_bytes": 57176
+  },
+  "run_snapshot_base_commit": "3a6dc9b44dd7cae352db9f0691838304845de604",
+  "note": "working tree had MEMORY.md/PROGRESS.md/PROCESS.md edits, agx submodule move, and untracked Stage 4.18/4.19 sources at run start; see the snapshot diff."
+ },
+ "training": {
+  "num_envs": 4096,
+  "seed": 42,
+  "new_iterations": 20000,
+  "iterations": "500-20499",
+  "save_interval": 250,
+  "initial_learning_rate": 3.3e-05,
+  "resume_from": {
+   "file": "logs/rsl_rl/stage418_gate0/2026-12-13_15-25-39_proxy_fixed_hybrid/model_499.pt",
+   "sha256": "0542b37e2d46c4f68069824c16f46f730c44d6b499f46d08f6148039f3f7c04c",
+   "size_bytes": 5125354
+  },
+  "resume_from_sha256": "0542b37e2d46c4f68069824c16f46f730c44d6b499f46d08f6148039f3f7c04c",
+  "initial_run": {
+   "run_dir": "logs/rsl_rl/stage419_hybrid_precision_20k_seed42/2026-12-13_19-35-39_hybrid_20k",
+   "iterations": "500-12249",
+   "checkpoints": 48,
+   "started": "2026-12-13_19-35-39"
+  },
+  "resume_run": {
+   "run_dir": "logs/rsl_rl/stage419_hybrid_precision_20k_seed42/2026-12-15_19-28-52_hybrid_20k_resume",
+   "iterations": "12251-20499",
+   "checkpoints": 33,
+   "started": "2026-12-15_19-28-52",
+   "max_iterations": 8249,
+   "resume_flag": "--resume_next_iteration"
+  },
+  "resumed_training_state": "actor, critic, optimizer (full checkpoint), weights-only was not used",
+  "metrics": [
+   {
+    "path": "outputs/stage419/training_metrics.jsonl",
+    "sha256": "9d4a9f1da486e34d4d912402fb5209488ca19776773c42b3fe9027caef1981c2",
+    "size_bytes": 9318117
+   },
+   {
+    "path": "outputs/stage419/training_metrics_resume.jsonl",
+    "sha256": "af94b56038ba7ca70be8b2fef0759485771876530b3814e367757793be8fcb14",
+    "size_bytes": 6421629
+   }
+  ]
+ },
+ "defaults": {
+  "joint_q": [
+   0.813893,
+   0.896194,
+   -2.569049,
+   -1.469314,
+   -0.757107,
+   0.000329
+  ],
+  "tcp_pos_b": [
+   0.6998,
+   -0.065,
+   0.4727
+  ],
+  "tcp_quat_wxyz": [
+   0.499873,
+   0.500027,
+   0.500173,
+   0.499927
+  ]
+ },
+ "interface": {
+  "observation_dim": 117,
+  "action_dim": 8,
+  "action_scale": 0.25,
+  "obs": "8 terms x 3 history frames; see stage415 README",
+  "network": "MLP 117-512-256-128-8 ELU Gaussian, no obs normalization",
+  "control_hz": 10,
+  "physics_hz": 200,
+  "soft_joint_pos_limit_factor": 1.0
+ },
+ "geometry": {
+  "clearance_proxy": "Hybrid Gate-A geometry (mdp/safety_hybrid.py + mdp/warp_gjk.py)",
+  "hybrid_geometry": "source/LeggedManip_Lab/LeggedManip_Lab/tasks/manager_based/leggedmanip_lab/mdp/hybrid_geometry.json",
+  "hybrid_geometry_sha256": "9dc38a610e1cecd5587a7c4829156798ecbd07293e6e20bfd8b474fd5bd4b370",
+  "margin_m": 0.015,
+  "cap_m": 0.15,
+  "target_pool": "outputs/stage416/target_pool/full_target_pool_stage416.npz",
+  "target_pool_sha256": "208d904ce1e77a1713310c820273b2dff425a727f1bafdcb740d861dbd857858",
+  "target_pool_rows": 1760,
+  "assets": [
+   {
+    "file": "source/LeggedManip_Lab/LeggedManip_Lab/assets/ranger_cr10/configuration/ranger_cr10_base.usd",
+    "sha256": "af8c412651860b18cddf7ac8eb02eb1e818f69305f3de50dc1b2fe9e74515678",
+    "size_bytes": 22850462
+   },
+   {
+    "file": "source/LeggedManip_Lab/LeggedManip_Lab/assets/ranger_cr10/ranger_cr10_converted.urdf",
+    "sha256": "fff274651caa4218f9ff19ce06f6ab92bc544fbb16ba740b330bef223a545040",
+    "size_bytes": 49716
+   },
+   {
+    "file": "mujoco/robots/ranger_cr10/scene.xml",
+    "sha256": "d17295389fcb836fbb3c8e9d1555767c82f63d57ed548bad59f00acde1c6f220",
+    "size_bytes": 1174
+   },
+   {
+    "file": "mujoco/robots/ranger_cr10/ranger_cr10.xml",
+    "sha256": "c53f9c10914450fad6951036e54e451dfeebf360a0fb0a745ab5b7e9ec87a84a",
+    "size_bytes": 23447
+   }
+  ]
+ },
+ "evaluation": {
+  "protocol": "fixed absolute TCP targets, 3 seeds (42/43/44), fixed base poses, 10 zero-action settle + 30 measured steps; 6 s steady uses 20 settle + 60 measured; selection set only for checkpoint choice, FINAL-ONLY holdout unread",
+  "selection_set": "outputs/stage416/eval_sets/selection_targets_stage416.json",
+  "special_set": "outputs/stage416/eval_sets/special_targets_stage416.json",
+  "selection_scan": {
+   "pos_mm": 55.128,
+   "rot_deg": 3.292,
+   "success50_5": 0.7653,
+   "success30_2": 0.7424,
+   "rows": "48 episodes (16 targets x 3 seeds)",
+   "source": "outputs/stage419/selection_scan_summary.csv"
+  },
+  "specials_30step": {
+   "default": {
+    "pos_mean_mm": 16.868,
+    "rot_mean_deg": 1.231,
+    "success50_5": 0.9333,
+    "success30_2": 0.9
+   },
+   "high_60_pitch30": {
+    "pos_mean_mm": 83.211,
+    "rot_mean_deg": 3.712,
+    "success50_5": 0.8444,
+    "success30_2": 0.0
+   }
+  },
+  "steady_6s": {
+   "default": {
+    "pos_mean_mm": 6.531,
+    "rot_mean_deg": 0.319,
+    "success50_5": 1.0,
+    "success30_2": 1.0
+   },
+   "high_60_pitch30": {
+    "pos_mean_mm": 59.518,
+    "rot_mean_deg": 2.108,
+    "success50_5": 0.9389,
+    "success30_2": 0.0
+   }
+  },
+  "fine_mesh": {
+   "samples_per_region": 24,
+   "min_mm": 24.77,
+   "min_pair": "Link4-Link6",
+   "intersections": false,
+   "source": "evaluation/checkpoint_fine_collision.json"
+  },
+  "mujoco": {
+   "default_pos_err_mm": 6.7,
+   "default_rot_err_deg": 0.31,
+   "default_lateral_offset_mm": -2.978,
+   "rows": 619,
+   "phases": 15,
+   "source": "evaluation/mujoco_19000/mujoco_full_test.json"
+  },
+  "artifacts": {
+   "summaries": [
+    {
+     "file": "models/ranger_cr10/stage419/evaluation/selection_scan_summary.csv",
+     "sha256": "2719656544e242a4a1f01a5b710907bfb1276dee7eeb2e815b7464c50fa22680",
+     "size_bytes": 9040
+    },
+    {
+     "file": "models/ranger_cr10/stage419/evaluation/eval_selection_scan.csv",
+     "sha256": "f63fd5e1e1c9f6040c4e6e9c634100889dd5e219763d69e8a27304e4265051e5",
+     "size_bytes": 793069
+    },
+    {
+     "file": "models/ranger_cr10/stage419/evaluation/eval_selection_scan_b.csv",
+     "sha256": "593b3f557ef83b9ff5388f013c2d6a4555ab1331841dab9667d23aa72efbb36d",
+     "size_bytes": 548540
+    },
+    {
+     "file": "models/ranger_cr10/stage419/evaluation/eval_special_top.csv",
+     "sha256": "b88e3f920de4dd2551352b2c0ef53477e2ce1fdc531de07c2091a66536e9d31c",
+     "size_bytes": 8961
+    },
+    {
+     "file": "models/ranger_cr10/stage419/evaluation/eval_steady_special_top.csv",
+     "sha256": "60635b5b7e17c9cfb1e361c5ecce64ceef1ca04324fac4c213143230753c8809",
+     "size_bytes": 8631
+    },
+    {
+     "file": "models/ranger_cr10/stage419/evaluation/eval_special_top_raw.jsonl",
+     "sha256": "141490e5a9cd906d0eb7392523607ebb66c2b14a3892df61b530d1cafdb5c8ba",
+     "size_bytes": 692506
+    },
+    {
+     "file": "models/ranger_cr10/stage419/evaluation/eval_steady_special_top_raw.jsonl",
+     "sha256": "8c5572dde4c3a9331d6a03b84373ec6391ba39f5e802ef06ea4e74a2f13070ce",
+     "size_bytes": 1386060
+    },
+    {
+     "file": "models/ranger_cr10/stage419/evaluation/checkpoint_fine_collision.json",
+     "sha256": "7d5b712fd2bfd4028c5498e9190a57c9e274bcdb262f8ae206dd4644f2fb0875",
+     "size_bytes": 3924
+    },
+    {
+     "file": "models/ranger_cr10/stage419/evaluation/mujoco_19000/mujoco_full_test.csv",
+     "sha256": "5374c226d2504125aefeeb250752bfaa073044965ec3bc6024e6008afcceb1ce",
+     "size_bytes": 271557
+    },
+    {
+     "file": "models/ranger_cr10/stage419/evaluation/mujoco_19000/mujoco_full_test.json",
+     "sha256": "1c583c4eaaf807949cea822d986b247d4a781524dae8f86f392549d48100c213",
+     "size_bytes": 919
+    }
+   ],
+   "raw_in_outputs": [
+    {
+     "path": "outputs/stage419/eval_selection_scan_raw.jsonl",
+     "sha256": "97f165c830fd5a7075c14828748e062ed64c53ed87cdb92545d72bd1473a9b80",
+     "size_bytes": 52433988
+    },
+    {
+     "path": "outputs/stage419/eval_selection_scan_b_raw.jsonl",
+     "sha256": "e8f8333af585779d4bd3f19f83748d8cc15c4b21409f1c9e1f6af92979ed75db",
+     "size_bytes": 36137199
+    },
+    {
+     "path": "outputs/stage419/training_metrics.jsonl",
+     "sha256": "9d4a9f1da486e34d4d912402fb5209488ca19776773c42b3fe9027caef1981c2",
+     "size_bytes": 9318117
+    },
+    {
+     "path": "outputs/stage419/training_metrics_resume.jsonl",
+     "sha256": "af94b56038ba7ca70be8b2fef0759485771876530b3814e367757793be8fcb14",
+     "size_bytes": 6421629
+    }
+   ],
+   "frames_in_outputs": {
+    "path": "outputs/stage419/mujoco_19000/frames",
+    "files": 39,
+    "note": "rendered PNG frames; left in outputs/"
+   }
+  }
+ },
+ "environment": {
+  "conda_env": "env_isaaclab5",
+  "python": "3.11.15",
+  "torch": "2.7.0+cu128",
+  "numpy": "1.26.0",
+  "mujoco": "3.13.0",
+  "warp-lang": "1.13.0",
+  "gymnasium": "1.2.1",
+  "pyyaml": "6.0.2",
+  "isaaclab": "0.54.4 (IsaacLab5 source)"
+ },
+ "recommended": {
+  "file": "model_19000.pt",
+  "reason": "best guaranteed-capability selection (default hold 6.53 mm/0.32 deg at 6 s, selection 50/5 76.5%, 30/2 74.2%, high_60 preserved 93.9%)"
+ },
+ "limitations": [
+  "candidate only: not tagged, not published as default deployment; MuJoCo default config.yaml still points at Stage 4.10",
+  "full-space position 55.1 mm (target <=30 mm), orientation 3.29 deg (target <=3), selection 50/5 76.5% (target >=85%) not met",
+  "8 component clearance metrics in the resumed training run were zero because clearance_summary() aliases the shared global-minimum tensor and CommandTerm.reset zeroes it in place; min_clearance is valid. See docs/plans/ARCHITECTURE_AUDIT_2026-12-20.md section 4",
+  "fine-mesh minimum is a sampled check on selection/steady/heldout trajectories, not a continuous-time proof",
+  "FINAL-ONLY holdout (scripts/ranger_cr10/stage418_holdout_FINAL_ONLY.json) was not read"
+ ],
+ "storage": {
+  "note": "Stage 4.19 checkpoints are 5.1 MB each and fit regular Git objects via models/**/*.pt -filter in .gitattributes; check-added-large-files excludes ^models/. evaluation/ raw jsonl are referenced in outputs/ to avoid duplicating large files.",
+  "max_file_bytes": 5125504
+ },
+ "regression_baseline": {
+  "script": "scripts/ranger_cr10/check_stage419_baseline.py",
+  "files": [
+   {
+    "path": "outputs/stage419_regression/fixed_input_baseline_run1.json",
+    "sha256": "a0b385e87f34303a8970ecfb4dd746a198bf991a7a7f48aa8698c2720be71066",
+    "size_bytes": 284275
+   },
+   {
+    "path": "outputs/stage419_regression/fixed_input_baseline_run2.json",
+    "sha256": "a0b385e87f34303a8970ecfb4dd746a198bf991a7a7f48aa8698c2720be71066",
+    "size_bytes": 284275
+   },
+   {
+    "path": "outputs/stage419_regression/mujoco_stage419_config_check/mujoco_full_test.json",
+    "sha256": "f247ab7c9898a67637a542a750feb6ed61c5294244a56c219ffb481ce1c1cce1",
+    "size_bytes": 934
+   },
+   {
+    "path": "outputs/stage419_regression/mujoco_stage419_config_check/mujoco_full_test.csv",
+    "sha256": "5374c226d2504125aefeeb250752bfaa073044965ec3bc6024e6008afcceb1ce",
+    "size_bytes": 271557
+   }
+  ],
+  "protocol": "one precision env, seed 42, deterministic actor mean of model_19000, 10 zero-action settle + 30 measured steps, phases default and selection plan target 0; obs/action/reward/reward terms/TCP/q/min_clearance/collision recorded",
+  "run_to_run": "two identical runs compared bit-exact (all max_abs_diff 0.0) with default tolerances obs/action/reward 1e-5, TCP 1e-3 mm, clearance 1e-5 m",
+  "summary": {
+   "default_pos_mm": 6.65,
+   "default_rot_deg": 0.325,
+   "default_reward_mean": 1.065597,
+   "selection0_pos_mm": 73.663,
+   "selection0_rot_deg": 2.485,
+   "selection0_reward_mean": 0.860429
+  },
+  "known_bug_documented": {
+   "aliased_component_metrics": true,
+   "shared_summary_object": true,
+   "reset_extras_min_clearance_m": 0.024671148508787155,
+   "reset_extras_component_metrics": 0.0
+  },
+  "mujoco_config_check": {
+   "config": "mujoco/deploy/deploy_mujoco/ranger_cr10/config_full_best_stage419.yaml",
+   "csv_identical_to_recorded": true,
+   "default_pos_err_mm": 6.701471080127444,
+   "default_rot_err_deg": 0.30743321661549594,
+   "deploy_smoke": "--headless --duration 3 reproduced err 6.7 mm / 0.31 deg and 19 mm clearance"
+  }
+ },
+ "independent_mujoco_config": {
+  "path": "mujoco/deploy/deploy_mujoco/ranger_cr10/config_full_best_stage419.yaml",
+  "sha256": "4a50f8b2c301fdf0d37e0350e9071e4365908d86b11dfce50e5588208cf002f7",
+  "size_bytes": 2892
+ }
+}
