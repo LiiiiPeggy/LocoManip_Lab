@@ -105,6 +105,14 @@ of copying stage history here.
 
 ## Collision and fine geometry
 
+- **Hybrid clearance logging (Stage 4.19, `e21e1c7`).** Only `Metrics/ee_pose/min_clearance`
+  carries the aggregate proxy distance. In `mdp/safety.py`, `clearance_summary` returns the
+  same cached tensor for every group and pair. `pose_command_teleop.py` registers the minimum
+  first, and Isaac Lab's `CommandTerm.reset` clears each tensor in place after reading it.
+  All eight component distance series were zero throughout the 8,249 resumed iterations
+  (12251–20499). Those zeros cannot identify contacts. The `collision_self` and
+  `collision_sensor` flags also use the global minimum. Use independent pair measurements
+  for attribution and separate storage for metrics that reset independently.
 - Online training uses the Isaac contact sensor and arm-sensor/clearance reward proxies; the
   fine authority is the MuJoCo triangle-mesh `reference_geometry.MeshRef` with the pairs
   Link2-base, Link3-Link5, Link4-Link6. The MuJoCo convex hull is a loose shape with a faithful
@@ -312,6 +320,14 @@ of copying stage history here.
   has `--resume_next_iteration`, which sets the counter to `loaded_iter + 1`; the Stage 4.19
   run starts at 500 and covers 500–20499. Task `RANGER-CR10-TELEOP-S419` uses
   `RangerCr10Stage419PPORunnerCfg` (`stage419_hybrid_precision_20k_seed42`, save 250).
+- **Stage 4.19 selected model_19000 (2026-12-18).** Completed all 20,000 new iterations
+  (500–20499). Model selection over 81 checkpoints chose:
+  `logs/rsl_rl/stage419_hybrid_precision_20k_seed42/2026-12-15_19-28-52_hybrid_20k_resume/model_19000.pt`.
+  Selection 48 episodes: pos 55.1 mm, rot 3.29°, 50/5 76.5%, 30/2 74.2%; default 6 s hold
+  6.5 mm / 0.32°, 100% at both thresholds; high_60 6 s hold 59.5 mm / 2.11° / 93.9%.
+  Fine-mesh min 24.77 mm (Link4-Link6, no intersection); MuJoCo default 6.70 mm / 0.31°.
+  Targets not met: full-space pos ≤30 mm, rot ≤3°, 50/5 ≥85%. FINAL-ONLY Hold-out still
+  unread; MuJoCo deployment model not replaced.
 - **Long jobs must be detached from the agent shell.** The Stage 4.19 background shell was
   killed at session teardown after iteration 12485 (last checkpoint `model_12250.pt`). Resume
   with `setsid env PPO_METRIC_JSONL=... python ... --resume --load_run <run> --checkpoint
@@ -324,3 +340,53 @@ of copying stage history here.
   high 50/5 43.3%→80.0%; high_60 success 92.8%→93.3% with pos +7.4 mm. Training time
   3322→4259 s (+28.2%), throughput -22.0%. Hybrid is imported by `safety.py`; no 20k and no
   FINAL-ONLY Hold-out.
+
+## Stage 4.19 archive and refactor baseline (2026-12-20)
+
+- Stage 4.19 candidate archive: `models/ranger_cr10/stage419/` (`model_19000.pt` selected, SHA
+  `755ae14b…e175e`; `model_20499.pt` final, SHA `f26ded7d…176d3`; configs `configs/agent.yaml`,
+  `configs/env.yaml` from the resume run; manifest lists hashes of geometry, pool and assets).
+  Not tagged or published; default MuJoCo `config.yaml` stays Stage 4.10.
+- Independent Stage 4.19 MuJoCo config:
+  `mujoco/deploy/deploy_mujoco/ranger_cr10/config_full_best_stage419.yaml`; its full-workspace test
+  reproduces the recorded `outputs/stage419/mujoco_19000` CSV bit-exactly (default 6.70 mm /
+  0.31°, lateral offset −2.98 mm).
+- Fixed-input regression baseline: `scripts/ranger_cr10/check_stage419_baseline.py`. On the same
+  GPU/env the deterministic rollout is bit-exact across runs (three runs same SHA-256), on
+  default and selection target 0 (default mean 6.650 mm / 0.325°, reward 1.065597; selection0
+  73.663 mm / 2.485°, reward 0.860429). It records the aliased clearance metrics before reset
+  (`clearance_summary_same_object=true`; `reset_extras` has `min_clearance=0.024671` and eight
+  component zeros). Use `--reference` to compare after a refactor: obs/action/reward/TCP/q/
+  min_clearance/collision are the invariant keys; component clearance metrics are expected to
+  become non-zero after the metric fix.
+- Audit report: `docs/plans/ARCHITECTURE_AUDIT_2026-12-20.md` (script classification, reverse
+  dependencies, confirmed bug mechanism, phase plan).
+
+## Refactor guardrails (2026-12-20)
+
+- `scripts/ranger_cr10/check_stage419_baseline.py` requires a new `--out` every run, never
+  overwrites `logs/` or `outputs/`, refuses `--out == --reference`, validates the reference
+  before writing, and checks policy SHA, protocol, 117/8 dims, term names/weights, shapes,
+  NaN/Inf, empty/missing fields. `--self-test --reference outputs/stage419_regression/fixed_input_baseline_run1.json`
+  exercises 24 negative/guard cases without launching Isaac. The four baselines run1–5 are
+  byte-identical (`a0b385e8…`); invariants are exact (no noise band needed on this GPU).
+- Shared quadruped MuJoCo implementation is `mujoco/deploy/deploy_mujoco/locomotion_deploy.py`;
+  the six `<platform>/<platform>.py` are 34-line wrappers (`run_deploy(Path(__file__).parent,
+  sleep_scale=...)`; go2_piper 2.0). CLI, YAML resolution relative to the platform dir and
+  `{CURRENT_ROOT_DIR}` (= `mujoco/`) are unchanged. Old-vs-new fake-harness equivalence is
+  exact (0.0 max diff for trajectories, ctrl, policy inputs; sleep pacing identical).
+- First archive batch lives in `scripts/ranger_cr10/archive/{d455,workspace,collision,legacy_experiments}`
+  (19 files, see `docs/plans/RUNTIME_AND_TOOLS.md`). Root paths in moved scripts are
+  `parents[4]` (repo root); scripts run directly still find `d455_eval_common.py` beside them
+  and shared modules via `ROOT/scripts/ranger_cr10`. Do not F401-autofix these historical
+  scripts (`import LeggedManip_Lab.tasks` registers gym tasks). 12 of them carry pre-existing
+  ruff violations unchanged from HEAD.
+- Stage 4.19 recovery gap: `outputs/stage416/target_pool/full_target_pool_stage416.npz` and
+  `outputs/stage416/eval_sets/*.json` are gitignored but required by the precision env /
+  evaluation; archive them in a tracked location in Phase 3 (planned `datasets/ranger_cr10/`,
+  noting `/datasets/` is currently gitignored) and update the hard-coded pool path.
+- Pre-commit: `check-added-large-files` `exclude` must keep the `|` alternatives on one YAML
+  line (a folded block adds spaces and breaks `^models/`). `check-yaml` skips model-archive
+  `configs/`/`params/` run dumps because they contain `!!python/tuple` tags. Stage 4.19
+  archive configs carry the Apache header added by `insert-license`; manifest hashes were
+  refreshed to match.

@@ -61,7 +61,7 @@ outputs/stage415/paper_data/                    # figures PNG/PDF/SVG + comparis
 | current evaluation | `eval_full_batched.py`, `eval_full_checkpoints.py`, `summarize_full_ppo.py`, `check_eval_fine.py`, `plot_stage415.py` | keep |
 | current MuJoCo | `ranger_cr10_deploy.py`, `config_full_best.yaml`, `config_full.yaml`, `keyboard_teleop.py`, `ranger_policy.py` | keep |
 | compatibility shim | `preview_high_mujoco.py` | forwards to deploy; keep for old commands |
-| Stage 4.14 reference | `eval_high_checkpoints.py`, `summarize_high_ppo.py`, `plot_training.py`, `check_high_*`, `check_new_default_*`, `search_high_route.py` | historical evidence; keep |
+| Stage 4.14 reference | `eval_high_checkpoints.py`, `summarize_high_ppo.py`, `check_high_*`, `check_new_default_*`, `archive/legacy_experiments/plot_training.py`, `archive/workspace/search_high_route.py` | historical evidence; keep |
 | Stage 4.10–4.13 | `check_*`, `preview_initial_pose_*`, D455 scripts, `check_mujoco_interface.py` | historical evidence; keep |
 | collision research | `build_phys_proxy_model.py`, `audit_*`, `benchmark_reference.py`, `build_collision_boxes.py`, radar/lidar builders | historical; keep, do not rewrite |
 | retired entry | direct duplicate preview logic | removed; preview is a shim |
@@ -86,3 +86,42 @@ outputs/stage415/paper_data/                    # figures PNG/PDF/SVG + comparis
 4. Add a config YAML under `mujoco/.../ranger_cr10/`; keep `config.yaml` (4.10) untouched.
 5. Extend `eval_full_batched.py --plan ... --tag ...` and add a new tag/model archive only
    after selection; never overwrite `v4.15-full-workspace`.
+
+## Stage 4.16–4.19 additions (2026-12-20)
+
+- Stage 4.16 precision env: `config/ranger_cr10/teleop_precision_env_cfg.py` (pool
+  `outputs/stage416/target_pool/full_target_pool_stage416.npz`, fine-screened).
+- Stage 4.17 ablations: `teleop_stage417_env_cfg.py`, `RANGER-CR10-TELEOP-S417-*`.
+- Stage 4.18: `teleop_stage418_env_cfg.py`, `mdp/safety_hybrid.py` + `mdp/warp_gjk.py` +
+  `mdp/hybrid_geometry.json` (Hybrid clearance proxy now used by `safety.py`).
+- Stage 4.19: `RANGER-CR10-TELEOP-S419`, `RangerCr10Stage419PPORunnerCfg`, run
+  `logs/rsl_rl/stage419_hybrid_precision_20k_seed42/...`; archive `models/ranger_cr10/stage419/`;
+  MuJoCo preview `config_full_best_stage419.yaml`; baseline
+  `scripts/ranger_cr10/check_stage419_baseline.py` and `outputs/stage419_regression/`.
+- Full script classification (192 files) and confirmed metric bug:
+  [ARCHITECTURE_AUDIT_2026-12-20.md](ARCHITECTURE_AUDIT_2026-12-20.md).
+
+## Registry archive layout (2026-12-20, Phase 2B batch 1)
+
+First batch of finished historical scripts moved from `scripts/ranger_cr10/` into topic folders.
+Only `ROOT`/`REPO` parent indices and usage-path strings were updated; no logic changed.
+
+```text
+scripts/ranger_cr10/archive/
+├── d455/              analyze_d455_{continuous,top_motion,top_yaw,views,windows,yaw_chain}.py,
+│                      compare_d455_filter.py, debug_d455_frame.py, summarize_d455_three_views.py,
+│                      validate_d455_{views,continuous}.py, d455_eval_common.py
+├── workspace/         check_workspace_reach.py, check_ee_attitude_reachability.py, search_high_route.py
+├── collision/         view_collision_geometry.py, render_simple_collision.py, render_simple_geometry_v2.py
+└── legacy_experiments/ plot_training.py
+```
+
+`d455_eval_common.py` moved with its only two consumers; `scripts/ranger_cr10/` still holds the
+shared `workspace_limits.py`, `teleop_kinematics.py`, `base_command_filter.py` and
+`reference_geometry.py` they import. Frozen archives in `docs/plans/*_ARCHIVE_*.md` keep the
+pre-move paths as historical records.
+
+Shared quadruped MuJoCo deployment implementation:
+`mujoco/deploy/deploy_mujoco/locomotion_deploy.py`; the six `<platform>/<platform>.py` entries
+are thin wrappers and keep their original CLI (`<platform>.py <config>.yaml`), YAML resolution
+relative to the platform directory and go2_piper's 2x `sleep_time`.

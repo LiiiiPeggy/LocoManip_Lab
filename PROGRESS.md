@@ -21,7 +21,7 @@ and the frozen pre-cleanup records
 | current working tree | clean except `M agx` and untracked `check_stage417_sampling.py` / large USD assets |
 | Stage 4.16 | completed 2026-12-01; results below |
 | Stage 4.17 | four 500-iteration ablations and fixed evaluation completed; results below |
-| Stage 4.19 | 20k formal Hybrid run started from the 500-iteration Control_ProxyFixed checkpoint (new iterations 500→20499); final selection pending |
+| Stage 4.19 | 20k Hybrid run complete; selected model_19000: default hold 6.5 mm/0.32°, selection 50/5 76.5%, 30/2 74.2%; full-space pos 55.1 mm target not met |
 
 Stage 4.15 is a full low/mid/transition/high end-effector policy on the centered default
 pose. Y=0 is kinematically infeasible; the selected default is TCP
@@ -415,6 +415,17 @@ and the FINAL-ONLY Hold-out was not read.
   20499 (8,249 remaining). New run:
   `logs/rsl_rl/stage419_hybrid_precision_20k_seed42/2026-12-15_19-28-52_hybrid_20k_resume/`;
   metrics in `outputs/stage419/training_metrics_resume.jsonl`.
+- **Completed (2026-12-18).** All 20,000 new iterations finished at iteration 20499. Selection
+  scan over all 81 checkpoints (48 episodes each) selected **model_19000.pt** as the best
+  balance: selection pos 55.1 mm, rot 3.29°, 50/5 76.5%, 30/2 74.2%; low/mid/transition/high
+  50/5 43.1/87.8/88.1/87.2%. Default 6 s hold 6.5 mm / 0.32° (100% at both thresholds),
+  high_60 6 s hold 59.5 mm / 2.11° / 93.9% 50/5. Targets met: default ≤10 mm/1°, 30/2 ≥50%,
+  high_60 preserved. Not met: full-space pos ≤30 mm (55.1), rot ≤3° (3.29), 50/5 ≥85%
+  (76.5). Fine-mesh check on 19000 selection trajectories: min 24.77 mm (Link4-Link6), no
+  intersection. MuJoCo default: 6.70 mm / 0.31°, lateral offset -2.98 mm.
+  Artifacts: `outputs/stage419/eval_selection_scan*.csv`,
+  `outputs/stage419/eval_special_top.csv`, `eval_steady_special_top.csv`,
+  `outputs/stage419/checkpoint_fine_collision.json`, `outputs/stage419/mujoco_19000/`.
 
 ## Technical debt
 
@@ -448,3 +459,82 @@ and the FINAL-ONLY Hold-out was not read.
   157.4 + 45.0 = 202.4 ms (73.1%). Exact-hull Warp without AABB was 17.4% model / 130% random.
   The 64-direction outer hull is invalid (50/132/19 mm local error). No safety.py change, no
   Control_ProxyFixed, no Hold-out.
+
+## Architecture refactor Phase 0–1 (2026-12-20)
+
+- **Phase 0 audit** written to `docs/plans/ARCHITECTURE_AUDIT_2026-12-20.md`: 192 scripts under
+  `scripts/ranger_cr10` (50,751 lines; ACTIVE 16 / SHARED 17 / REFERENCE 38 / HISTORICAL 120 /
+  DUPLICATE 1), 91 `sys.path.insert` files, 47 registered envs (19 Ranger CR10), reverse deps on
+  `workspace_limits.py`, the target pools and `phys_proxy.py`. The Stage 4.19 clearance metric
+  bug is confirmed and its mechanism documented (§4 of the audit).
+- **Stage 4.19 protection (Phase 1)**: `models/ranger_cr10/stage419/` now holds copies of
+  `model_19000.pt` (SHA `755ae14bfcb944a07cb842c6804ce6a69907acf60938ee02ce411a664e2e175e`) and
+  `model_20499.pt` (SHA `f26ded7d845afaf2842ac0aabcfd61dd3ebcb82c33f708ceb647d5f19b6176d3`),
+  both run `params/` configs in `configs/`, evaluation summaries in `evaluation/`,
+  `manifest.json` and `README.md`. Candidate status: no tag, no deployment change.
+- **Independent MuJoCo config**: `mujoco/deploy/deploy_mujoco/ranger_cr10/config_full_best_stage419.yaml`
+  points at the archive `model_19000.pt`; 4.10/4.15/4.16 configs unchanged.
+- **Fixed-input regression baseline**: `scripts/ranger_cr10/check_stage419_baseline.py` records
+  obs/action/reward/reward terms/TCP/q/min_clearance/collision for the deterministic actor of
+  model_19000 on fixed targets (default + selection target 0). Artifacts:
+  `outputs/stage419_regression/fixed_input_baseline_run{1,2,3}.json` (byte-identical SHA
+  `a0b385e87f34303a8970ecfb4dd746a198bf991a7a7f48aa8698c2720be71066`), MuJoCo check
+  `outputs/stage419_regression/mujoco_stage419_config_check/` (CSV identical to
+  `outputs/stage419/mujoco_19000/`). The baseline also reproduces the metric bug:
+  `reset_extras` shows `min_clearance` 0.024671 m with all eight component clearance values 0.
+- Next: Phase 2 script archival, Phase 3 runtime dependency extraction, Phase 4 collision metric
+  fix (with this baseline as the before/after comparator), Phase 5 config consolidation.
+
+## Architecture refactor Phase 1.5 / 2A / 2B (2026-12-20)
+
+- **Phase 1.5 baseline hardening**: `scripts/ranger_cr10/check_stage419_baseline.py` now
+  requires `--out` (new filename every run), refuses `--out == --reference` (resolved path /
+  samefile), refuses overwriting existing artifacts under `logs/` or `outputs/` even with
+  `--overwrite`, reads and validates the reference before any write, and validates policy
+  SHA-256, protocol seed/settle/measured, 117-D obs, 8-D action, reward term names/weights,
+  every array shape (explicit shape equality, no broadcasting), NaN/Inf, empty arrays and
+  missing fields. `--self-test --reference <baseline>` runs 24 negative/positive comparator and
+  path-guard cases (24/24 pass, writes nothing). Reruns `fixed_input_baseline_run4.json` and
+  `fixed_input_baseline_run5_phase2b.json` are byte-identical to run1–3
+  (`a0b385e87f34303a8970ecfb4dd746a198bf991a7a7f48aa8698c2720be71066`); all invariant
+  `max_abs_diff = 0`.
+- **Phase 2A quadruped deploy**: shared implementation
+  `mujoco/deploy/deploy_mujoco/locomotion_deploy.py` (309 lines) plus six 34-line platform
+  wrappers replace six 301-line copies (1806 → 513 lines, −1293, −71.6%). A fake
+  viewer/keyboard/clock old-vs-new harness (420 steps, policy input recorded) gives
+  `traj/ctrl/policy_input max_abs_diff = 0.0` for all six platforms on `config.yaml` and for
+  the five platforms with `config_wbc.yaml`; sleep pacing is identical and go2_piper keeps
+  its 2× multiplier (0.004 vs 0.002). `--help` identical. Real-viewer smoke (`ago_z1`,
+  0.6 s temp config) segfaults identically for HEAD and refactored scripts in this display
+  environment (pre-existing viewer/GL limitation, not the refactor).
+- **Phase 2B script archive batch 1**: 19 scripts moved to `scripts/ranger_cr10/archive/`
+  (`d455/` 12, `workspace/` 3, `collision/` 3, `legacy_experiments/` 1). `summarize_d455_three_views.py`
+  and `plot_training.py` reclassified REFERENCE → HISTORICAL (reporting/diagnostics of finished
+  experiments, not reference validation); `d455_eval_common.py` moved with its only two
+  consumers. 16 scripts had `parents[2]`/3×dirname root paths updated to the new depth; usage
+  docstrings updated; `RUNTIME_AND_TOOLS.md` has the archive index. Verification: 19/19
+  py_compile, ROOT resolves to repo root, referenced resources exist, local imports resolve,
+  17/17 argparse scripts `--help` exit 0. 7 files are ruff-clean; 12 carry pre-existing ruff
+  violations identical to HEAD (0 new violations; not auto-fixed because e.g.
+  `import LeggedManip_Lab.tasks` is a registration side-effect an F401 autofix would remove).
+- **Acceptance re-check**: model SHA-256 unchanged; run1–3 baseline SHA unchanged; env
+  registration 47 rows / 19 Ranger; Ranger CR10 MuJoCo `config_full_best_stage419.yaml`
+  reproduces recorded CSV byte-for-byte (6.701 mm / 0.307°, 619 rows); ruff check + format pass
+  on all refactor-authored files.
+- **Stage 4.19 recovery check**: training/eval code (incl. Stage 4.18/4.19 modules and
+  `train.py --resume_next_iteration`) is committed at `e21e1c7`; robot URDF/USD/MJCF are
+  tracked; weights/configs are in the untracked archive. Still **not git-restorable**: the
+  1,760-row target pool (`outputs/stage416/target_pool/full_target_pool_stage416.npz`, 88 KB)
+  and eval plans (`outputs/stage416/eval_sets/*.json`) live in gitignored `outputs/` and are
+  referenced by absolute-path code; regression baselines are also in `outputs/`. Recommended
+  Git additions: `models/ranger_cr10/stage419/`, `config_full_best_stage419.yaml`,
+  `check_stage419_baseline.py`, audit doc, the Phase 2A/2B changes and this round's doc edits,
+  plus (after confirming) `check_stage417_sampling.py`; archive the pool/eval plans into a
+  tracked location in Phase 3. Not recommended: the large `ranger_cr10_simple` USD assets
+  (historical SIMPLECOLL) and `agx` submodule move.
+- **pre-commit fixes for the archive commit**: the `check-added-large-files` exclude was a
+  folded YAML block, so the `^models/` alternative had a leading space and never matched the
+  5.1 MB `.pt` files; joined the alternatives into one regex. `check-yaml` now excludes
+  `models/**/(configs|params)/*.yaml` run-dump snapshots (`!!python/tuple` tags). The archive
+  config copies received the Apache header / trailing newline fixes from the hooks and the
+  manifest hashes were refreshed (manifest self-check: 0 mismatches).

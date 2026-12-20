@@ -868,3 +868,52 @@ smoke wrote `model_500.pt`/`model_501.pt`, confirming the new files rather than 
 The first long run was launched as an agent background shell and was killed by session
 teardown at iteration 12485; resuming used `setsid` so the process no longer depends on the
 shell lifetime, from `model_12250.pt` with 8,249 iterations remaining (12251–20499).
+
+## Architecture refactor Phase 0: how the audit was measured, and what it confirmed
+
+The Phase 0 audit started as six parallel read-only subagents; all six failed on proxy
+`ECONNRESET` before returning, so the measurements were redone inline with deterministic
+scripts (no reliance on the failed agents). The audit doc records: 192 scripts / 50,751 lines
+under `scripts/ranger_cr10` (16 ACTIVE, 17 SHARED, 38 REFERENCE, 120 HISTORICAL, 1 DUPLICATE);
+91 files with `sys.path.insert`; 47 registered environments (19 Ranger CR10, 28 other);
+five confirmed script-duplicate deploy files (plus go2_piper differing in one sleep multiplier)
+and `scripts/ranger_cr10/warp_gjk.py` as a 162-line subset of `mdp/warp_gjk.py`; core reverse
+dependencies on `workspace_limits.py`, `reach_table_48.json`, both target-pool files and
+`phys_proxy.py`.
+
+The Stage 4.19 clearance metric bug was reproduced without training by a fixed-input script:
+the `CommandTerm.reset` extras show `min_clearance` = 0.024671 m and all eight component
+clearance metrics 0, with `clearance_summary()` values all the same Python object. The baseline
+was run three times and produced byte-identical JSON (SHA `a0b385e8…`), establishing that
+refactor comparisons can use exact equality rather than an estimated noise band.
+
+Phase 1 archived Stage 4.19 to `models/ranger_cr10/stage419/` (copies, hashes verified against
+the required baseline) without touching any existing file; added the independent
+`config_full_best_stage419.yaml` and verified it reproduces the recorded MuJoCo CSV exactly
+plus `--headless --duration 3` (6.7 mm / 0.31°, clearance 19 mm). Existing `logs/`, `outputs/`,
+`models/` and user-modified docs were preserved; no commits were made.
+
+## Architecture refactor Phase 1.5/2A/2B: choices and checks
+
+The Phase 1.5 rewrite replaced the loose comparator with pre-write validation and explicit
+shape equality because the original script could overwrite its own reference and NumPy
+broadcasting could turn a malformed array into a pass. The self-test builds 19 corrupted
+reports (shape, empty, NaN/Inf, missing field/metric, SHA, seed, term names/weights, value
+shift, missing phase) and four path-guard cases; all are rejected as intended. The three
+original baselines were left untouched and the reruns remained byte-identical.
+
+Phase 2A moved the verbatim loop into `locomotion_deploy.py` and parameterised only
+`platform_dir` and `sleep_scale`. Verification uses a deterministic fake clock (0.003 s per
+`time.time()` call), fake viewer counting 420 steps and a recording fake policy; old scripts
+were loaded from `git show HEAD` as temporary copies in the same platform directory so their
+`__file__`-based root resolution matched. Every platform's qpos/trajectory, ctrl, 210-D
+history observation and sleep timing matched exactly. Real-viewer attempts segfaulted
+identically on old and new in this display environment, so they are not evidence either way.
+
+Phase 2B first batch was limited to self-contained finished experiments. `d455_eval_common`
+travels with its two consumers; scripts that depended on `ROOT` had their parent index
+adjusted from 2 to 4 (or 3 to 5 dirnames). Because moving historical scripts executes
+side-effecting top-level code, verification used py_compile, AST evaluation of the ROOT
+expression, resource/import existence checks and `--help` (argparse exits before computation)
+rather than running them. Ruff found pre-existing debt in 12 moved files; these were not
+auto-fixed to avoid removing side-effect imports; violation signatures match HEAD exactly.

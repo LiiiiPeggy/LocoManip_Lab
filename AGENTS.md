@@ -74,8 +74,8 @@ Inherited from [CONTRIBUTING.md](CONTRIBUTING.md) and `.pre-commit-config.yaml`;
 - There is no unit-test suite (`tests/` is gitignored). Verification means running the thing.
 - Smoke-test before any long run: `--num_envs 64 --max_iterations 3 --headless`.
 - Registration/env changes must be verified by listing environments and reading the **row count**
-  (expect **32** = 8 platforms × Flat/WBC × normal/`-Play`; branch `rangercr10-teleop` adds its own
-  two, so expect **34** there), not by "it imports".
+  (currently **47** = 28 other platforms × Flat/WBC × normal/`-Play` + 19 `RANGER-CR10-*` on
+  branch `rangercr10-teleop`), not by "it imports".
 - Report the exact command and its observed output. "Should work" is not a test result.
 - If a run's output is empty, say so explicitly rather than reporting success.
 
