@@ -28,7 +28,7 @@ The first-frame offset is reported on its own: it is an aiming error already pre
 hold starts, not drift, and the criteria are evaluated both with and without it.
 
 Usage:
-    python scripts/ranger_cr10/compare_d455_filter.py \
+    python scripts/ranger_cr10/archive/d455/compare_d455_filter.py \
         --off-dir outputs/stage413/b/d455_cmp_off --on-dir outputs/stage413/b/d455_cmp_on
 """
 
@@ -41,7 +41,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--off-dir", default=str(ROOT / "outputs/stage413/b/d455_cmp_off"))
 ap.add_argument("--on-dir", default=str(ROOT / "outputs/stage413/b/d455_cmp_on"))

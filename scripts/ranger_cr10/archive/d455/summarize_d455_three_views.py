@@ -31,7 +31,7 @@ Criteria are the ones fixed before the runs: visible ratio >= 0.90, mean centre 
 std(u) <= 5 px, std(v) <= 5 px.
 
 Usage:
-    python scripts/ranger_cr10/summarize_d455_three_views.py
+    python scripts/ranger_cr10/archive/d455/summarize_d455_three_views.py
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 BASE = ROOT / "outputs/stage413/b"
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--out", default=str(BASE / "d455_three_views_summary.json"))

@@ -27,7 +27,7 @@ mesh:
 
 Run:
     MUJOCO_GL=egl /home/ubuntu/miniconda3/envs/env_isaaclab5/bin/python \
-        scripts/ranger_cr10/search_high_route.py --out outputs/stage414_high/route_search_080
+        scripts/ranger_cr10/archive/workspace/search_high_route.py --out outputs/stage414_high/route_search_080
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "scripts" / "ranger_cr10"))
 import teleop_kinematics as tk  # noqa: E402
 import workspace_limits as ws  # noqa: E402

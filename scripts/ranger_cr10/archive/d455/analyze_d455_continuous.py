@@ -27,7 +27,7 @@ Reads ``continuous_results.json`` and ``continuous_steps.json`` written by
   moment and the view's first hold frame.
 
 Usage:
-    python scripts/ranger_cr10/analyze_d455_continuous.py --run-dir outputs/stage413/b/d455_cont_full
+    python scripts/ranger_cr10/archive/d455/analyze_d455_continuous.py --run-dir outputs/stage413/b/d455_cont_full
 """
 
 from __future__ import annotations

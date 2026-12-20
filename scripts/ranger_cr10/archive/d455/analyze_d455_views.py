@@ -26,7 +26,7 @@ mean offset, total drift over the hold window, and detrended residual std.
 Reads the existing ``d455_view_results.json``; no re-run, no training.
 
 Usage:
-    python scripts/ranger_cr10/analyze_d455_views.py
+    python scripts/ranger_cr10/archive/d455/analyze_d455_views.py
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--results", default=str(ROOT / "outputs/stage413/b/d455_views/d455_view_results.json"))
 ap.add_argument("--out", default=str(ROOT / "outputs/stage413/b/d455_views/d455_offset_decomposition.json"))

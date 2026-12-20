@@ -38,7 +38,7 @@ The control period is 0.1 s (10 Hz policy on 200 Hz physics, ``decimation = 20``
 does not record it, so it is passed in and echoed in the output.
 
 Usage:
-    python scripts/ranger_cr10/analyze_d455_windows.py
+    python scripts/ranger_cr10/archive/d455/analyze_d455_windows.py
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--a1", default=str(ROOT / "outputs/stage413/b/d455_views/d455_view_results.json"))
 ap.add_argument("--a2", default=str(ROOT / "outputs/stage413/b/d455_views_hold/d455_view_results.json"))

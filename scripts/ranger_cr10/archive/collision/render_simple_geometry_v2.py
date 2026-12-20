@@ -25,7 +25,7 @@ Outputs (PNG + one JSON summary):
   arm_all.png
 
 Run:
-    python scripts/ranger_cr10/render_simple_geometry_v2.py \
+    python scripts/ranger_cr10/archive/collision/render_simple_geometry_v2.py \
         --out outputs/stage413/b/simple_collision_v2/geometry_figures
 """
 
@@ -44,7 +44,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import trimesh  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 URDF_V1 = ROOT / "source/LeggedManip_Lab/LeggedManip_Lab/assets/ranger_cr10_simple/ranger_cr10_simple.urdf"
 URDF_V2 = ROOT / "source/LeggedManip_Lab/LeggedManip_Lab/assets/ranger_cr10_simple_v2/ranger_cr10_simple_v2.urdf"
 MESH_DIR = ROOT / "rangerboxcr10lidar_description/meshes"

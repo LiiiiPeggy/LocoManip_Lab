@@ -26,7 +26,7 @@ import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 DEFAULT = ROOT / "mujoco/robots/ranger_cr10/scene.xml"
 SIMPLE = ROOT / "mujoco/robots/ranger_cr10/scene_simple.xml"
 POSES = ROOT / "outputs/stage411/operating_poses.npz"

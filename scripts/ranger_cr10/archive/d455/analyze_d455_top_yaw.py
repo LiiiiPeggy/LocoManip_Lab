@@ -27,7 +27,7 @@ origin and the camera-relative-to-base pose frozen at the first hold frame.
 Reads ``d455_detail_top.json``; no simulation.
 
 Usage:
-    python scripts/ranger_cr10/analyze_d455_top_yaw.py
+    python scripts/ranger_cr10/archive/d455/analyze_d455_top_yaw.py
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--detail", default=str(ROOT / "outputs/stage413/b/d455_views_detail/d455_detail_top.json"))
 ap.add_argument("--out", default=str(ROOT / "outputs/stage413/b/d455_views_detail/top_yaw_only_projection.json"))

@@ -49,7 +49,7 @@ Sections:
   6  what the acceptance residuals imply about the achieved axis
   7  sensitivity: where the chassis-axis box starts to fail
 
-Usage: python scripts/ranger_cr10/check_ee_attitude_reachability.py [--restarts N]
+Usage: python scripts/ranger_cr10/archive/workspace/check_ee_attitude_reachability.py [--restarts N]
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ parser.add_argument("--iters", type=int, default=200)
 parser.add_argument("--seed", type=int, default=0)
 args_cli = parser.parse_args()
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[4]
 URDF = REPO / "source/LeggedManip_Lab/LeggedManip_Lab/assets/ranger_cr10/ranger_cr10_converted.urdf"
 
 JOINT_NAMES = [f"cr10_joint{i}" for i in range(1, 7)]

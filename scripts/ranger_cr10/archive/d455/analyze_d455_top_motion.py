@@ -31,7 +31,7 @@ silhouette differ by a constant offset. That offset is removed by working with d
 the first hold frame, and it is reported separately as the entry offset.
 
 Usage:
-    python scripts/ranger_cr10/analyze_d455_top_motion.py
+    python scripts/ranger_cr10/archive/d455/analyze_d455_top_motion.py
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--detail", default=str(ROOT / "outputs/stage413/b/d455_views_detail/d455_detail_top.json"))
 ap.add_argument("--out", default=str(ROOT / "outputs/stage413/b/d455_views_detail/top_motion_decomposition.json"))

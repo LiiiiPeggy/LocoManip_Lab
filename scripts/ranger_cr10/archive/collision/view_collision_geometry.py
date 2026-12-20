@@ -25,12 +25,12 @@ between them in one window is the fastest way to see why a hull can report conta
 are 30 mm apart.
 
 Usage:
-    python scripts/ranger_cr10/view_collision_geometry.py                    # default scene, collision hulls only
-    python scripts/ranger_cr10/view_collision_geometry.py --scene simple_v2  # v2 candidate collision boxes
-    python scripts/ranger_cr10/view_collision_geometry.py --scene simple_v2 --mode all  # v2 visual + collision
-    python scripts/ranger_cr10/view_collision_geometry.py --mode visual      # original meshes
-    python scripts/ranger_cr10/view_collision_geometry.py --mode boxes       # old safety.py proxy boxes (explicit only)
-    python scripts/ranger_cr10/view_collision_geometry.py --scene simple_v2 --mode all \
+    python scripts/ranger_cr10/archive/collision/view_collision_geometry.py  # default scene, collision hulls
+    python scripts/ranger_cr10/archive/collision/view_collision_geometry.py --scene simple_v2
+    python scripts/ranger_cr10/archive/collision/view_collision_geometry.py --scene simple_v2 --mode all
+    python scripts/ranger_cr10/archive/collision/view_collision_geometry.py --mode visual
+    python scripts/ranger_cr10/archive/collision/view_collision_geometry.py --mode boxes  # old safety.py boxes
+    python scripts/ranger_cr10/archive/collision/view_collision_geometry.py --scene simple_v2 --mode all \
         --pose-file outputs/stage411/operating_poses.npz --index 93
 
 Keys (the viewer's own): `0`-`8` toggle geom groups, so the collision/visual layers can be switched
@@ -47,7 +47,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 SCENES = {
     "default": ROOT / "mujoco/robots/ranger_cr10/scene.xml",
     "simple": ROOT / "mujoco/robots/ranger_cr10/scene_simple.xml",

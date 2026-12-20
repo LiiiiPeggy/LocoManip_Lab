@@ -29,9 +29,9 @@ being hidden.
 Two modes, so the target poses can be fixed before the evaluated run:
 
     # 1. plan: settle/drive/turn/park only, writes plan.json (planned and actual park pose)
-    python scripts/ranger_cr10/validate_d455_continuous.py --run-mode plan --out-dir .../plan
+    python scripts/ranger_cr10/archive/d455/validate_d455_continuous.py --run-mode plan --out-dir .../plan
     # 2. full: the evaluated sequence, targets taken from plan.json
-    python scripts/ranger_cr10/validate_d455_continuous.py --run-mode full \
+    python scripts/ranger_cr10/archive/d455/validate_d455_continuous.py --run-mode full \
         --plan .../plan/plan.json --out-dir .../run
 
 Every step is recorded (upper command, effective command, raw and filtered chassis action, the
@@ -92,7 +92,7 @@ from LeggedManip_Lab.tasks.manager_based.leggedmanip_lab.mdp.tcp import (  # noq
     tcp_pose_b,
 )
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "ranger_cr10"))
 from base_command_filter import BaseCommandFilter  # noqa: E402
 from d455_eval_common import (  # noqa: E402

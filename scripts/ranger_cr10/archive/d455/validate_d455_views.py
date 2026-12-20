@@ -38,7 +38,7 @@ Pre-registered acceptance (fixed before any run; plan section 48):
     episode   no base_contact / bad_orientation termination, no NaN
 
 Run:
-    python scripts/ranger_cr10/validate_d455_views.py \
+    python scripts/ranger_cr10/archive/d455/validate_d455_views.py \
         --checkpoint models/ranger_cr10/model_9999.pt \
         --out-dir outputs/stage413/b/d455_views
 """
@@ -147,7 +147,7 @@ from LeggedManip_Lab.tasks.manager_based.leggedmanip_lab.mdp.tcp import (  # noq
     tcp_pose_b,
 )
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 CKPT = args.checkpoint if os.path.isabs(args.checkpoint) else os.path.join(ROOT, args.checkpoint)
 OUT_DIR = args.out_dir if os.path.isabs(args.out_dir) else os.path.join(ROOT, args.out_dir)
 

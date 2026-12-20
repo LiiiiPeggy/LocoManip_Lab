@@ -29,7 +29,7 @@ first hold frame, and - if an intervention run is supplied - the comparison unde
 "wz zeroed from the first hold step".
 
 Usage:
-    python scripts/ranger_cr10/analyze_d455_yaw_chain.py \
+    python scripts/ranger_cr10/archive/d455/analyze_d455_yaw_chain.py \
         --baseline outputs/stage413/b/d455_yaw_chain/d455_yaw_chain_top.json \
         [--intervention outputs/stage413/b/d455_yaw_zero/d455_yaw_chain_top.json]
 """
@@ -43,7 +43,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--baseline", required=True)
 ap.add_argument("--intervention", default="")

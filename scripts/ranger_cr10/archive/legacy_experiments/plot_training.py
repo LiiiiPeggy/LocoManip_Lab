@@ -24,7 +24,7 @@ Figures 4, 5, 8 and 9 need the fixed-test CSV; if it is absent they are written 
 "N/A" placeholders, never fabricated.
 
 Run:
-    python scripts/ranger_cr10/plot_training.py \
+    python scripts/ranger_cr10/archive/legacy_experiments/plot_training.py \
         --experiment-dir outputs/stage414_high/ppo_high060_10k_seed42
 """
 

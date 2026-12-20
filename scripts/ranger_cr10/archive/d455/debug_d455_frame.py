@@ -26,7 +26,7 @@ Three questions, answered from one run:
 Frames are written for each case so a wrong answer is visible, not inferred.
 
 Run:
-    python scripts/ranger_cr10/debug_d455_frame.py
+    python scripts/ranger_cr10/archive/d455/debug_d455_frame.py
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ from LeggedManip_Lab.tasks.manager_based.leggedmanip_lab.config.ranger_cr10.simp
     RangerCr10TeleopSimpleCollisionEnvCfg,
 )
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 OUT = os.path.join(ROOT, "outputs/stage413/b/d455_views/debug")
 os.makedirs(OUT, exist_ok=True)
 
